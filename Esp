@@ -2,10 +2,10 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
+local HttpService = game:GetService("HttpService")
 local Camera = Workspace.CurrentCamera
 local LocalPlayer = Players.LocalPlayer
 
--- СБРОС состояния предыдущего запуска
 if _G.__espKill then
     if _G.__espKill.connections then
         for _, c in ipairs(_G.__espKill.connections) do
@@ -33,19 +33,24 @@ local function track(conn)
     return conn
 end
 
+print("[start ∆test∆]")
+
 local CONFIG = {
+    CurrentLanguage = "English",
+    
+    ESPEnabled = true,
+    VisibilityEnabled = true,
+
     VisibleColor = Color3.fromRGB(255, 0, 0),
     HiddenColor  = Color3.fromRGB(0, 255, 0),
     OutlineColor = Color3.fromRGB(255, 255, 255),
     Transparency = 0.35,
     OutlineTransparency = 0,
     ShowDead = true,
-
     ESP_TeamCheck = false,
     Aim_TeamCheck = false,
-
+    TeamColorESP = false,
     UseHighlight = true,
-    UseSelectionBox = false,
 
     TracerEnabled = true,
     TracerTransparency = 0.6,
@@ -64,17 +69,15 @@ local CONFIG = {
 
     BoxEnabled = true,
     BoxThickness = 1,
-    BoxTransparency = 0.15,
-    BoxWidthRatio = 0.55,
+    BoxTransparency = 0.50,
+    BoxWidthRatio = 0.89,
 
     HPBarEnabled = true,
     HPTextEnabled = true,
-    HPTransparency = 0.1,
-    HPBarHeight = 4,
+    HPTransparency = 0.80,
+    HPBarHeight = 2,
 
     DistTextEnabled = true,
-
-    UIScale = 1,
 
     AimEnabled = true,
     AimFOV = 150,
@@ -83,10 +86,182 @@ local CONFIG = {
     AimVisibleOnly = false,
     AimPrediction = 0.15,
     AimDrawFOV = true,
+
+    UI_Accent = Color3.fromRGB(255, 255, 255),
+    UI_Value = 1,
+    UI_BgColor = Color3.fromRGB(0, 0, 0),
+    UI_BgValue = 0,
+    UI_BgTrans = 0.20,
+    UI_TextTrans = 0.0,
+    UI_TextSize = 12,
+
+    Keybind_Aim = Enum.KeyCode.V,
+    Keybind_ESP = Enum.KeyCode.Q,
+    Keybind_HideMenu = Enum.KeyCode.X
 }
 
-local ESP_ENABLED = true
-local VISIBILITY_ENABLED = true
+local TOGGLE_ON_COLOR = Color3.fromRGB(0, 200, 0)
+local TOGGLE_OFF_COLOR = Color3.fromRGB(100, 100, 100)
+local TOGGLE_KNOB_COLOR = Color3.fromRGB(255, 255, 255)
+
+local HISTORY_DIR  = ".∆"
+local HISTORY_NAME = ".setting_esp" .. tostring(game.PlaceId) .. ".json"
+local HISTORY_FILE = HISTORY_DIR .. "/" .. HISTORY_NAME
+
+local function colorToTable(c)
+    return {R = c.R, G = c.G, B = c.B}
+end
+
+local function tableToColor(t)
+    if type(t) == "table" then
+        if t.R and t.G and t.B then
+            return Color3.new(t.R, t.G, t.B)
+        elseif #t == 3 then
+            return Color3.new(t[1], t[2], t[3])
+        end
+    end
+    return Color3.new(0, 0, 0)
+end
+
+local function loadConfig()
+    if isfile and readfile and isfile(HISTORY_FILE) then
+        local success, content = pcall(function() return readfile(HISTORY_FILE) end)
+        if success and content and content ~= "" then
+            local success2, data = pcall(function() return HttpService:JSONDecode(content) end)
+            if success2 and data then
+                for k, v in pairs(data) do
+                    if CONFIG[k] ~= nil then
+                        if typeof(CONFIG[k]) == "Color3" then
+                            CONFIG[k] = tableToColor(v)
+                        elseif typeof(CONFIG[k]) == "EnumItem" and CONFIG[k].EnumType == Enum.KeyCode then
+                            local ok, newKey = pcall(function() return Enum.KeyCode[v] end)
+                            if ok then CONFIG[k] = newKey end
+                        else
+                            CONFIG[k] = v
+                        end
+                    end
+                end
+                print("[AutoLoad] Настройки успешно загружены.")
+            end
+        end
+    end
+end
+loadConfig()
+
+local saveThread = nil
+local function saveConfig()
+    if not writefile then return end
+    
+    if makefolder and isfolder and not isfolder(HISTORY_DIR) then
+        pcall(function() makefolder(HISTORY_DIR) end)
+    end
+
+    local dataToSave = {}
+    for k, v in pairs(CONFIG) do
+        if typeof(v) == "Color3" then
+            dataToSave[k] = colorToTable(v)
+        elseif typeof(v) == "EnumItem" then
+            dataToSave[k] = v.Name
+        else
+            dataToSave[k] = v
+        end
+    end
+    local success, json = pcall(function() return HttpService:JSONEncode(dataToSave) end)
+    if success then
+        pcall(function() writefile(HISTORY_FILE, json) end)
+        print("[AutoSave] Настройки сохранены.")
+    end
+end
+
+local function queueSave()
+    if saveThread then task.cancel(saveThread) end
+    saveThread = task.delay(5, saveConfig)
+end
+
+local LANGUAGES = {
+    English = {
+        Tab_Visual="Visual", Tab_Box="Box & HP", Tab_Tracers="Tracers", Tab_Alert="Alert", Tab_Aim="Aim", Tab_Colors="Colors", Tab_Settings="Settings", Tab_Lang="Language",
+        Sec_HL="Highlight", Sec_Box="Box (Drawing)", Sec_HP="HP Bar", Sec_Dist="Distance", Sec_Tracer="Tracer Lines", Sec_Alert="Back Alert", Sec_Aim="Aimbot",
+        Sec_Accent="Accent Color", Sec_Bg="Background Color", Sec_Inter="Interface Settings", Sec_Settings="Settings", Sec_SelectLang="Select Language", Sec_Keybinds="Keybinds",
+        T_ESP="ESP Enabled", T_Vis="Visibility Check", T_Team="Team Check", T_UseHL="Use Highlight", T_Box="Box Enabled", T_HPBar="HP Bar Enabled", T_HPText="HP Text Enabled",
+        T_Dist="Distance Enabled", T_Tracer="Tracers Enabled", T_FromBot="From Bottom", T_Alert="Alert Enabled", T_Aim="Aim Enabled", T_Visible="Visible Only",
+        T_DrawFOV="Draw FOV", T_TeamColor="Team Color ESP",
+        S_Fill="Fill Transparency", S_BoxThick="Box Thickness", S_BoxTrans="Box Transparency", S_BoxWidth="Box Width Ratio", S_HPTrans="HP Transparency",
+        S_HPHeight="HP Bar Height", S_TracerThick="Thickness", S_TracerTrans="Transparency", S_MarkSize="Marker Size", S_Stroke="Stroke Thickness",
+        S_RadX="Radius X", S_RadY="Radius Y", S_FOV="FOV", S_Smooth="Smoothness", S_Pred="Prediction",
+        S_AccBright="Accent Brightness", S_BgBright="Background Brightness", S_MenuOp="Menu Opacity", S_TextOp="Text Opacity", S_TextSize="Text Size", S_VisRate="Visibility Rate",
+        Key_Aim="Toggle Aim", Key_ESP="Toggle ESP", Key_Hide="Hide Menu"
+    },
+    Russian = {
+        Tab_Visual="Визуал", Tab_Box="Бокс и HP", Tab_Tracers="Трассеры", Tab_Alert="Оповещение", Tab_Aim="Аим", Tab_Colors="Цвета", Tab_Settings="Настройки", Tab_Lang="Язык",
+        Sec_HL="Подсветка", Sec_Box="Бокс", Sec_HP="Полоса HP", Sec_Dist="Дистанция", Sec_Tracer="Линии", Sec_Alert="Люди сзади", Sec_Aim="Аимбот",
+        Sec_Accent="Цвет акцента", Sec_Bg="Цвет фона", Sec_Inter="Интерфейс", Sec_Settings="Настройки", Sec_SelectLang="Выбор языка", Sec_Keybinds="Бинды клавиш",
+        T_ESP="ESP Вкл", T_Vis="Проверка видимости", T_Team="Проверка команды", T_UseHL="Использовать подсветку", T_Box="Бокс Вкл", T_HPBar="Полоса HP Вкл", T_HPText="Текст HP Вкл",
+        T_Dist="Дистанция Вкл", T_Tracer="Трассеры Вкл", T_FromBot="От низа экрана", T_Alert="Оповещение Вкл", T_Aim="Аим Вкл", T_Visible="Только видимые",
+        T_DrawFOV="Рисовать FOV", T_TeamColor="Цвет команды",
+        S_Fill="Прозрачность", S_BoxThick="Толщина бокса", S_BoxTrans="Прозрачность бокса", S_BoxWidth="Ширина бокса", S_HPTrans="Прозрачность HP",
+        S_HPHeight="Высота HP", S_TracerThick="Толщина", S_TracerTrans="Прозрачность", S_MarkSize="Размер маркера", S_Stroke="Толщина обводки",
+        S_RadX="Радиус X", S_RadY="Радиус Y", S_FOV="FOV", S_Smooth="Плавность", S_Pred="Предсказание",
+        S_AccBright="Яркость акцента", S_BgBright="Яркость фона", S_MenuOp="Прозрачность меню", S_TextOp="Прозрачность текста", S_TextSize="Размер текста", S_VisRate="Частота проверки",
+        Key_Aim="Аим (Вкл/Выкл)", Key_ESP="ESP (Вкл/Выкл)", Key_Hide="Скрыть меню"
+    },
+    Spanish = {
+        Tab_Visual="Visual", Tab_Box="Caja y HP", Tab_Tracers="Trazadores", Tab_Alert="Alerta", Tab_Aim="Puntería", Tab_Colors="Colores", Tab_Settings="Ajustes", Tab_Lang="Idioma",
+        Sec_HL="Resaltado", Sec_Box="Caja (Dibujo)", Sec_HP="Barra HP", Sec_Dist="Distancia", Sec_Tracer="Líneas", Sec_Alert="Alerta Trasera", Sec_Aim="Aimbot",
+        Sec_Accent="Color de Acento", Sec_Bg="Color de Fondo", Sec_Inter="Ajustes de Interfaz", Sec_Settings="Ajustes", Sec_SelectLang="Seleccionar Idioma", Sec_Keybinds="Atajos",
+        T_ESP="ESP Activado", T_Vis="Chequeo de Visión", T_Team="Chequeo de Equipo", T_UseHL="Usar Resaltado", T_Box="Caja Activada", T_HPBar="Barra HP Activada", T_HPText="Texto HP Activado",
+        T_Dist="Distancia Activada", T_Tracer="Trazadores Activados", T_FromBot="Desde Abajo", T_Alert="Alerta Activada", T_Aim="Puntería Activada", T_Visible="Solo Visibles",
+        T_DrawFOV="Dibujar FOV", T_TeamColor="Color de Equipo",
+        S_Fill="Transparencia", S_BoxThick="Grosor Caja", S_BoxTrans="Transparencia Caja", S_BoxWidth="Ancho Caja", S_HPTrans="Transparencia HP",
+        S_HPHeight="Altura HP", S_TracerThick="Grosor", S_TracerTrans="Transparencia", S_MarkSize="Tamaño Marca", S_Stroke="Grosor Borde",
+        S_RadX="Radio X", S_RadY="Radio Y", S_FOV="FOV", S_Smooth="Suavidad", S_Pred="Predicción",
+        S_AccBright="Brillo Acento", S_BgBright="Brillo Fondo", S_MenuOp="Opacidad Menú", S_TextOp="Opacidad Texto", S_TextSize="Tamaño Texto", S_VisRate="Tasa Visión",
+        Key_Aim="Alternar Puntería", Key_ESP="Alternar ESP", Key_Hide="Ocultar Menú"
+    },
+    French = {
+        Tab_Visual="Visuel", Tab_Box="Boîte et HP", Tab_Tracers="Traceurs", Tab_Alert="Alerte", Tab_Aim="Visée", Tab_Colors="Couleurs", Tab_Settings="Paramètres", Tab_Lang="Langue",
+        Sec_HL="Surbrillance", Sec_Box="Boîte (Dessin)", Sec_HP="Barre HP", Sec_Dist="Distance", Sec_Tracer="Lignes", Sec_Alert="Alerte Arrière", Sec_Aim="Aimbot",
+        Sec_Accent="Couleur d'Accent", Sec_Bg="Couleur de Fond", Sec_Inter="Paramètres Interface", Sec_Settings="Paramètres", Sec_SelectLang="Choisir la Langue", Sec_Keybinds="Raccourcis",
+        T_ESP="ESP Activé", T_Vis="Vérif Vision", T_Team="Vérif Équipe", T_UseHL="Utiliser Surbrillance", T_Box="Boîte Activée", T_HPBar="Barre HP Activée", T_HPText="Texte HP Activé",
+        T_Dist="Distance Activée", T_Tracer="Traceurs Activés", T_FromBot="Depuis le Bas", T_Alert="Alerte Activée", T_Aim="Visée Activée", T_Visible="Visibles Uniquement",
+        T_DrawFOV="Dessiner FOV", T_TeamColor="Couleur Équipe",
+        S_Fill="Transparence", S_BoxThick="Épaisseur Boîte", S_BoxTrans="Transparence Boîte", S_BoxWidth="Largeur Boîte", S_HPTrans="Transparence HP",
+        S_HPHeight="Hauteur HP", S_TracerThick="Épaisseur", S_TracerTrans="Transparence", S_MarkSize="Taille Marqueur", S_Stroke="Épaisseur Bordure",
+        S_RadX="Rayon X", S_RadY="Rayon Y", S_FOV="FOV", S_Smooth="Douceur", S_Pred="Prédiction",
+        S_AccBright="Luminosité Accent", S_BgBright="Luminosité Fond", S_MenuOp="Opacité Menu", S_TextOp="Opacité Texte", S_TextSize="Taille Texte", S_VisRate="Taux Vision",
+        Key_Aim="Visée", Key_ESP="ESP", Key_Hide="Masquer le menu"
+    },
+    German = {
+        Tab_Visual="Visuell", Tab_Box="Box & HP", Tab_Tracers="Tracer", Tab_Alert="Alarm", Tab_Aim="Zielen", Tab_Colors="Farben", Tab_Settings="Einstellungen", Tab_Lang="Sprache",
+        Sec_HL="Hervorhebung", Sec_Box="Box (Zeichnung)", Sec_HP="HP Leiste", Sec_Dist="Distanz", Sec_Tracer="Linien", Sec_Alert="Rückraum Alarm", Sec_Aim="Aimbot",
+        Sec_Accent="Akzentfarbe", Sec_Bg="Hintergrundfarbe", Sec_Inter="Interface Einstellungen", Sec_Settings="Einstellungen", Sec_SelectLang="Sprache Wählen", Sec_Keybinds="Tastenbelegung",
+        T_ESP="ESP Aktiviert", T_Vis="Sichtbarkeit Prüfen", T_Team="Team Prüfen", T_UseHL="Hervorhebung Nutzen", T_Box="Box Aktiviert", T_HPBar="HP Leiste Aktiviert", T_HPText="HP Text Aktiviert",
+        T_Dist="Distanz Aktiviert", T_Tracer="Tracer Aktiviert", T_FromBot="Von Unten", T_Alert="Alarm Aktiviert", T_Aim="Zielen Aktiviert", T_Visible="Nur Sichtbare",
+        T_DrawFOV="FOV Zeichnen", T_TeamColor="Team Farbe",
+        S_Fill="Transparenz", S_BoxThick="Box Dicke", S_BoxTrans="Box Transparenz", S_BoxWidth="Box Breite", S_HPTrans="HP Transparenz",
+        S_HPHeight="HP Höhe", S_TracerThick="Dicke", S_TracerTrans="Transparenz", S_MarkSize="Markierungsgröße", S_Stroke="Rahmen Dicke",
+        S_RadX="Radius X", S_RadY="Radius Y", S_FOV="FOV", S_Smooth="Glätte", S_Pred="Vorhersage",
+        S_AccBright="Akzent Helligkeit", S_BgBright="Hintergrund Helligkeit", S_MenuOp="Menü Deckkraft", S_TextOp="Text Deckkraft", S_TextSize="Textgröße", S_VisRate="Sichtbarkeitsrate",
+        Key_Aim="Zielen", Key_ESP="ESP", Key_Hide="Menü ausblenden"
+    },
+    Portuguese = {
+        Tab_Visual="Visual", Tab_Box="Caixa e HP", Tab_Tracers="Traçadores", Tab_Alert="Alerta", Tab_Aim="Mira", Tab_Colors="Cores", Tab_Settings="Configurações", Tab_Lang="Idioma",
+        Sec_HL="Destaque", Sec_Box="Caixa (Desenho)", Sec_HP="Barra HP", Sec_Dist="Distância", Sec_Tracer="Linhas", Sec_Alert="Alerta Traseiro", Sec_Aim="Aimbot",
+        Sec_Accent="Cor de Destaque", Sec_Bg="Cor de Fundo", Sec_Inter="Configurações de Interface", Sec_Settings="Configurações", Sec_SelectLang="Selecionar Idioma", Sec_Keybinds="Atalhos",
+        T_ESP="ESP Ativado", T_Vis="Verificação de Visão", T_Team="Verificação de Time", T_UseHL="Usar Destaque", T_Box="Caixa Ativada", T_HPBar="Barra HP Ativada", T_HPText="Texto HP Ativado",
+        T_Dist="Distância Ativada", T_Tracer="Traçadores Ativados", T_FromBot="De Baixo", T_Alert="Alerta Ativado", T_Aim="Mira Ativada", T_Visible="Apenas Visíveis",
+        T_DrawFOV="Desenhar FOV", T_TeamColor="Cor do Time",
+        S_Fill="Transparência", S_BoxThick="Espessura Caixa", S_BoxTrans="Transparência Caixa", S_BoxWidth="Largura Caixa", S_HPTrans="Transparência HP",
+        S_HPHeight="Altura HP", S_TracerThick="Espessura", S_TracerTrans="Transparência", S_MarkSize="Tamanho Marcador", S_Stroke="Espessura Borda",
+        S_RadX="Raio X", S_RadY="Raio Y", S_FOV="FOV", S_Smooth="Suavidade", S_Pred="Previsão",
+        S_AccBright="Brilho Destaque", S_BgBright="Brilho Fundo", S_MenuOp="Opacidade Menu", S_TextOp="Opacidade Texto", S_TextSize="Tamanho Texto", S_VisRate="Taxa Visão",
+        Key_Aim="Mira", Key_ESP="ESP", Key_Hide="Ocultar Menu"
+    }
+}
+
+local uiRefs = { Tabs={}, Sections={}, Toggles={}, Sliders={}, LangBtns={}, KeybindBtns={} }
+local function getLoc(key) return LANGUAGES[CONFIG.CurrentLanguage][key] or key end
+
 local AIM_ACTIVE = false
 local IS_MOBILE = not UserInputService.MouseEnabled
 
@@ -95,97 +270,63 @@ local tracers = {}
 local visibility = {}
 local espObjects = {}
 
--- ============================================================
--- УНИВЕРСАЛЬНЫЙ ПОИСК МОДЕЛИ ИГРОКА (скины)
--- ============================================================
 local function isPlayerModel(obj, player)
     if not obj or not obj:IsA("Model") then return false end
-    local uid = obj:GetAttribute("Player")
-        or obj:GetAttribute("UserId")
-        or obj:GetAttribute("Owner")
-        or obj:GetAttribute("PlayerId")
-    if uid ~= nil then
-        if uid == player.UserId or uid == player.Name then return true end
-    end
+    local uid = obj:GetAttribute("Player") or obj:GetAttribute("UserId") or obj:GetAttribute("Owner") or obj:GetAttribute("PlayerId")
+    if uid ~= nil then if uid == player.UserId or uid == player.Name then return true end end
     if obj.Name == player.Name then return true end
     if obj.Name:find(player.Name, 1, true) then return true end
     return false
 end
-
 local function getPlayerModel(player)
     if player == LocalPlayer then return nil end
-
     local char = player.Character
-    if char and char.Parent and char:FindFirstChildOfClass("Humanoid") then
-        return char
-    end
-
+    if char and char.Parent and char:FindFirstChildOfClass("Humanoid") then return char end
     for _, obj in ipairs(Workspace:GetChildren()) do
-        if obj:IsA("Model") and obj:FindFirstChildOfClass("Humanoid") then
-            if isPlayerModel(obj, player) then
-                return obj
-            end
-        end
+        if obj:IsA("Model") and obj:FindFirstChildOfClass("Humanoid") then if isPlayerModel(obj, player) then return obj end end
     end
-
-    for _, obj in ipairs(Workspace:GetChildren()) do
-        if obj:IsA("Model") and obj.Name == player.Name then
-            return obj
-        end
-    end
-
+    for _, obj in ipairs(Workspace:GetChildren()) do if obj:IsA("Model") and obj.Name == player.Name then return obj end end
     return char
 end
-
 local function getAnyHumanoid(model)
     if not model then return nil end
-    return model:FindFirstChildOfClass("Humanoid")
-        or (model.Parent and model.Parent:FindFirstChildOfClass("Humanoid"))
+    return model:FindFirstChildOfClass("Humanoid") or (model.Parent and model.Parent:FindFirstChildOfClass("Humanoid"))
 end
-
 local function getAnyPart(model, preferName)
     if not model then return nil end
-    if preferName then
-        local p = model:FindFirstChild(preferName)
-        if p and p:IsA("BasePart") then return p end
-    end
-    local hrp = model:FindFirstChild("HumanoidRootPart")
-    if hrp and hrp:IsA("BasePart") then return hrp end
-    for _, obj in ipairs(model:GetDescendants()) do
-        if obj:IsA("BasePart") then return obj end
-    end
+    if preferName then local p = model:FindFirstChild(preferName) if p and p:IsA("BasePart") then return p end end
+    local hrp = model:FindFirstChild("HumanoidRootPart") if hrp and hrp:IsA("BasePart") then return hrp end
+    for _, obj in ipairs(model:GetDescendants()) do if obj:IsA("BasePart") then return obj end end
     return nil
 end
-
--- ============================================================
--- TEAM
--- ============================================================
 local function isSameTeam(p1, p2)
     if p1 == p2 then return true end
-    local t1, t2 = p1.Team, p2.Team
-    if t1 ~= nil and t2 ~= nil then return t1 == t2 end
+    local t1, t2 = p1.Team, p2.Team if t1 ~= nil and t2 ~= nil then return t1 == t2 end
     local a1 = p1:GetAttribute("Team") or p1:GetAttribute("TeamName")
     local a2 = p2:GetAttribute("Team") or p2:GetAttribute("TeamName")
     if a1 ~= nil and a2 ~= nil then return a1 == a2 end
     return false
 end
-
 local function shouldShow(player)
     if player == LocalPlayer then return false end
     if CONFIG.ESP_TeamCheck and isSameTeam(player, LocalPlayer) then return false end
     return true
 end
-
 local function effectiveVisible(player)
-    if not VISIBILITY_ENABLED then return true end
-    local v = visibility[player]
-    if v == nil then return true end
+    if not CONFIG.VisibilityEnabled then return true end
+    local v = visibility[player] if v == nil then return true end
     return v == true
 end
-
--- ============================================================
--- VISIBILITY
--- ============================================================
+local function getESPColor(player)
+    if CONFIG.TeamColorESP and player.Team then return player.TeamColor.Color end
+    return effectiveVisible(player) and CONFIG.VisibleColor or CONFIG.HiddenColor
+end
+local function getAlertColor(player)
+    if CONFIG.TeamColorESP and player.Team then return player.TeamColor.Color end
+    if not CONFIG.VisibilityEnabled then return Color3.fromRGB(0, 255, 0) end
+    local vis = visibility[player] if vis == nil then vis = true end
+    return vis and Color3.fromRGB(255, 0, 0) or Color3.fromRGB(0, 255, 0)
+end
 local function raycastVisible(targetModel, checkPoint)
     if not targetModel or not checkPoint then return false end
     local camPos = Camera.CFrame.Position
@@ -199,50 +340,26 @@ local function raycastVisible(targetModel, checkPoint)
     if result.Instance:IsDescendantOf(targetModel) then return true end
     return false
 end
-
 local function checkVisibility(player)
     if not shouldShow(player) then return false end
-    local model = getPlayerModel(player)
-    if not model then return false end
-
+    local model = getPlayerModel(player) if not model then return false end
     local head = model:FindFirstChild("Head") or getAnyPart(model, "Head")
     if head and raycastVisible(model, head) then return true end
-
     if not CONFIG.CheckHeadOnly then
-        local torso = model:FindFirstChild("UpperTorso")
-            or model:FindFirstChild("Torso")
-            or getAnyPart(model)
+        local torso = model:FindFirstChild("UpperTorso") or model:FindFirstChild("Torso") or getAnyPart(model)
         if torso and raycastVisible(model, torso) then return true end
     end
     return false
 end
-
--- ============================================================
--- HIGHLIGHT
--- ============================================================
-local function removeHighlightsFor(player)
-    if highlights[player] then
-        highlights[player]:Destroy()
-        highlights[player] = nil
-    end
-end
-
+local function removeHighlightsFor(player) if highlights[player] then highlights[player]:Destroy() highlights[player] = nil end end
 local function addHighlightsFor(player)
-    if not ESP_ENABLED or not shouldShow(player) then
-        removeHighlightsFor(player)
-        return
-    end
-    local model = getPlayerModel(player)
-    if not model then return end
-
+    if not CONFIG.ESPEnabled or not shouldShow(player) then removeHighlightsFor(player) return end
+    local model = getPlayerModel(player) if not model then return end
     removeHighlightsFor(player)
-
     if CONFIG.UseHighlight then
         local h = Instance.new("Highlight")
         h.Name = "ESP_HL_" .. player.Name
-        h.FillColor = effectiveVisible(player) and CONFIG.VisibleColor or CONFIG.HiddenColor
         h.OutlineColor = CONFIG.OutlineColor
-        h.FillTransparency = CONFIG.Transparency
         h.OutlineTransparency = CONFIG.OutlineTransparency
         h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
         h.Adornee = model
@@ -250,36 +367,27 @@ local function addHighlightsFor(player)
         highlights[player] = h
     end
 end
-
-local function applyHighlightStyles()
-    for _, h in pairs(highlights) do
-        if h and h.Parent then
-            h.FillTransparency = CONFIG.Transparency
-            h.OutlineTransparency = CONFIG.OutlineTransparency
-            h.OutlineColor = CONFIG.OutlineColor
-        end
-    end
-end
-
 local function updateHighlightColor(player)
-    local vis = effectiveVisible(player)
-    local col = vis and CONFIG.VisibleColor or CONFIG.HiddenColor
-    local h = highlights[player]
-    if h and h.Parent then h.FillColor = col end
+    local h = highlights[player] if not h or not h.Parent then return end
+    if CONFIG.TeamColorESP and player.Team then
+        h.FillColor = player.TeamColor.Color
+        if CONFIG.VisibilityEnabled and visibility[player] == true then h.FillTransparency = 1 else h.FillTransparency = CONFIG.Transparency end
+    else
+        h.FillColor = effectiveVisible(player) and CONFIG.VisibleColor or CONFIG.HiddenColor
+        h.FillTransparency = CONFIG.Transparency
+    end
+    h.OutlineColor = CONFIG.OutlineColor
 end
-
--- ============================================================
--- TRACER
--- ============================================================
-local function applyTracerStyles()
-    for _, line in pairs(tracers) do
-        pcall(function()
-            line.Thickness = CONFIG.TracerThickness
-            line.Transparency = CONFIG.TracerTransparency
-        end)
+local function applyHighlightStyles()
+    for p, h in pairs(highlights) do
+        if h and h.Parent then updateHighlightColor(p) h.OutlineTransparency = CONFIG.OutlineTransparency end
     end
 end
-
+local function applyTracerStyles()
+    for p, line in pairs(tracers) do
+        pcall(function() line.Thickness = CONFIG.TracerThickness line.Transparency = CONFIG.TracerTransparency line.Color = getESPColor(p) end)
+    end
+end
 local function getTracer(player)
     if not CONFIG.TracerEnabled then return nil end
     if not tracers[player] then
@@ -287,112 +395,38 @@ local function getTracer(player)
         if not ok or not line then return nil end
         line.Thickness = CONFIG.TracerThickness
         line.Transparency = CONFIG.TracerTransparency
-        line.Color = CONFIG.VisibleColor
+        line.Color = getESPColor(player)
         line.Visible = false
         tracers[player] = line
     end
     return tracers[player]
 end
-
-local function removeTracer(player)
-    if tracers[player] then
-        pcall(function() tracers[player]:Remove() end)
-        tracers[player] = nil
-    end
-end
-
--- ============================================================
--- BOX + HP (Drawing)
--- ============================================================
+local function removeTracer(player) if tracers[player] then pcall(function() tracers[player]:Remove() end) tracers[player] = nil end end
 local function makeESPDrawings()
-    local ok = pcall(function() return Drawing.new("Square") end)
-    if not ok then return nil end
-
-    local box = Drawing.new("Square")
-    box.Filled = false
-    box.Visible = false
-
-    local hpBg = Drawing.new("Square")
-    hpBg.Filled = true
-    hpBg.Color = Color3.fromRGB(0, 0, 0)
-    hpBg.Visible = false
-
-    local hpFill = Drawing.new("Square")
-    hpFill.Filled = true
-    hpFill.Visible = false
-
-    local hpText = Drawing.new("Text")
-    hpText.Center = true
-    hpText.Outline = true
-    hpText.OutlineColor = Color3.fromRGB(0, 0, 0)
-    hpText.Size = 13
-    hpText.Font = Drawing.Fonts.UI
-    hpText.Visible = false
-
-    local distText = Drawing.new("Text")
-    distText.Center = true
-    distText.Outline = true
-    distText.OutlineColor = Color3.fromRGB(0, 0, 0)
-    distText.Size = 13
-    distText.Font = Drawing.Fonts.UI
-    distText.Visible = false
-
-    return {
-        box = box,
-        hpBg = hpBg,
-        hpFill = hpFill,
-        hpText = hpText,
-        distText = distText,
-    }
+    local ok = pcall(function() return Drawing.new("Square") end) if not ok then return nil end
+    local box = Drawing.new("Square") box.Filled = false box.Visible = false
+    local hpBg = Drawing.new("Square") hpBg.Filled = true hpBg.Color = Color3.fromRGB(0, 0, 0) hpBg.Visible = false
+    local hpFill = Drawing.new("Square") hpFill.Filled = true hpFill.Visible = false
+    local hpText = Drawing.new("Text") hpText.Center = true hpText.Outline = true hpText.OutlineColor = Color3.fromRGB(0, 0, 0) hpText.Size = 13 hpText.Font = Drawing.Fonts.UI hpText.Visible = false
+    local distText = Drawing.new("Text") distText.Center = true distText.Outline = true distText.OutlineColor = Color3.fromRGB(0, 0, 0) distText.Size = 13 distText.Font = Drawing.Fonts.UI distText.Visible = false
+    return { box = box, hpBg = hpBg, hpFill = hpFill, hpText = hpText, distText = distText }
 end
-
-local function getESPDrawings(player)
-    if not espObjects[player] then
-        espObjects[player] = makeESPDrawings()
-    end
-    return espObjects[player]
-end
-
+local function getESPDrawings(player) if not espObjects[player] then espObjects[player] = makeESPDrawings() end return espObjects[player] end
 local function removeESPDrawings(player)
     local d = espObjects[player]
-    if d then
-        for _, obj in pairs(d) do
-            pcall(function() obj:Remove() end)
-        end
-        espObjects[player] = nil
-    end
+    if d then for _, obj in pairs(d) do pcall(function() obj:Remove() end) end espObjects[player] = nil end
 end
-
 local function hideESPDrawings(player)
-    local d = espObjects[player]
-    if not d then return end
-    d.box.Visible = false
-    d.hpBg.Visible = false
-    d.hpFill.Visible = false
-    d.hpText.Visible = false
-    d.distText.Visible = false
+    local d = espObjects[player] if not d then return end
+    d.box.Visible = false d.hpBg.Visible = false d.hpFill.Visible = false d.hpText.Visible = false d.distText.Visible = false
 end
-
 local function updateESPDrawings(player)
-    local d = getESPDrawings(player)
-    if not d then return end
-
-    if not ESP_ENABLED or not shouldShow(player) then
-        hideESPDrawings(player); return
-    end
-
-    local model = getPlayerModel(player)
-    if not model then hideESPDrawings(player); return end
-
-    local hum = getAnyHumanoid(model)
-    if not hum then hideESPDrawings(player); return end
-
+    local d = getESPDrawings(player) if not d then return end
+    if not CONFIG.ESPEnabled or not shouldShow(player) then hideESPDrawings(player) return end
+    local model = getPlayerModel(player) if not model then hideESPDrawings(player) return end
+    local hum = getAnyHumanoid(model) if not hum then hideESPDrawings(player) return end
     local headPart = model:FindFirstChild("Head") or getAnyPart(model, "Head")
-    local rootPart = model:FindFirstChild("HumanoidRootPart")
-        or model:FindFirstChild("UpperTorso")
-        or model:FindFirstChild("Torso")
-        or getAnyPart(model)
-
+    local rootPart = model:FindFirstChild("HumanoidRootPart") or model:FindFirstChild("UpperTorso") or model:FindFirstChild("Torso") or getAnyPart(model)
     if not headPart or not rootPart then
         local top, bot
         for _, obj in ipairs(model:GetDescendants()) do
@@ -401,514 +435,168 @@ local function updateESPDrawings(player)
                 if not bot or obj.Position.Y < bot.Position.Y then bot = obj end
             end
         end
-        headPart = headPart or top
-        rootPart = rootPart or bot
+        headPart = headPart or top rootPart = rootPart or bot
     end
-
-    if not headPart then hideESPDrawings(player); return end
-
+    if not headPart then hideESPDrawings(player) return end
     local topPos = headPart.Position + Vector3.new(0, 0.6, 0)
-
-    local hip = 2.5
-    if hum then hip = hum.HipHeight or 2.5 end
-    local botPos = Vector3.new(rootPart.Position.X,
-        rootPart.Position.Y - hip, rootPart.Position.Z)
-
-    local spTop = Camera:WorldToViewportPoint(topPos)
-    local spBot = Camera:WorldToViewportPoint(botPos)
-
-    if spTop.Z <= 0 and spBot.Z <= 0 then
-        hideESPDrawings(player); return
-    end
-
+    local hip = hum.HipHeight or 2.5
+    local botPos = Vector3.new(rootPart.Position.X, rootPart.Position.Y - hip, rootPart.Position.Z)
+    local spTop = Camera:WorldToViewportPoint(topPos) local spBot = Camera:WorldToViewportPoint(botPos)
+    if spTop.Z <= 0 and spBot.Z <= 0 then hideESPDrawings(player) return end
     local topX, topY, topZ = spTop.X, spTop.Y, spTop.Z
     local botX, botY, botZ = spBot.X, spBot.Y, spBot.Z
-    if topZ <= 0 then topY = botY - 100; topX = botX end
-    if botZ <= 0 then botY = topY + 100; botX = topX end
-
-    local yTop = math.min(topY, botY)
-    local yBot = math.max(topY, botY)
-    local boxH = yBot - yTop
-    if boxH < 3 then hideESPDrawings(player); return end
-
-    local boxW = boxH * CONFIG.BoxWidthRatio
-    local xCenter = (topX + botX) / 2
-    local xLeft = xCenter - boxW / 2
-
-    local vis = effectiveVisible(player)
-    local boxColor = vis and CONFIG.VisibleColor or CONFIG.HiddenColor
-
-    -- ===== BOX =====
+    local vp = Camera.ViewportSize
+    if math.abs(topX) > vp.X * 5 or math.abs(topY) > vp.Y * 5 or math.abs(botX) > vp.X * 5 or math.abs(botY) > vp.Y * 5 then hideESPDrawings(player) return end
+    if topZ <= 0 then topY = botY - 100 topX = botX end
+    if botZ <= 0 then botY = topY + 100 botX = topX end
+    local yTop = math.min(topY, botY) local yBot = math.max(topY, botY) local boxH = yBot - yTop
+    if boxH > vp.Y * 1.5 then hideESPDrawings(player) return end
+    if boxH < 4 then local cy = (yTop + yBot) / 2 yTop = cy - 2 yBot = cy + 2 boxH = 4 end
+    local boxW = boxH * CONFIG.BoxWidthRatio if boxW < 3 then boxW = 3 end
+    local xCenter = (topX + botX) / 2 local xLeft = xCenter - boxW / 2
+    if xLeft < -vp.X * 2 or xLeft > vp.X * 3 then hideESPDrawings(player) return end
+    local boxColor = getESPColor(player)
     if CONFIG.BoxEnabled then
-        d.box.Visible = true
-        d.box.Position = Vector2.new(xLeft, yTop)
-        d.box.Size = Vector2.new(boxW, boxH)
-        d.box.Thickness = CONFIG.BoxThickness
-        d.box.Color = boxColor
-        d.box.Transparency = CONFIG.BoxTransparency
-    else
-        d.box.Visible = false
-    end
-
-    local barH = CONFIG.HPBarHeight
-    local hpPct = math.clamp(hum.Health / math.max(hum.MaxHealth, 1), 0, 1)
-
-    -- ===== HP BAR — НАД БОКСОМ =====
-    local barY = yTop - barH - 3
-
+        d.box.Visible = true d.box.Position = Vector2.new(xLeft, yTop) d.box.Size = Vector2.new(boxW, boxH)
+        d.box.Thickness = CONFIG.BoxThickness d.box.Color = boxColor d.box.Transparency = CONFIG.BoxTransparency
+    else d.box.Visible = false end
+    local barH = CONFIG.HPBarHeight local hpPct = math.clamp(hum.Health / math.max(hum.MaxHealth, 1), 0, 1) local barY = yTop - barH - 3
     if CONFIG.HPBarEnabled then
-        d.hpBg.Visible = true
-        d.hpBg.Position = Vector2.new(xLeft, barY)
-        d.hpBg.Size = Vector2.new(boxW, barH)
-        d.hpBg.Color = Color3.fromRGB(0, 0, 0)
-        d.hpBg.Transparency = CONFIG.HPTransparency
-
-        d.hpFill.Visible = true
-        d.hpFill.Position = Vector2.new(xLeft, barY)
-        d.hpFill.Size = Vector2.new(boxW * hpPct, barH)
-        d.hpFill.Color = Color3.fromRGB(255, 60, 60):Lerp(Color3.fromRGB(60, 255, 60), hpPct)
-        d.hpFill.Transparency = CONFIG.HPTransparency
-    else
-        d.hpBg.Visible = false
-        d.hpFill.Visible = false
-    end
-
-    -- ===== HP TEXT — над HP-баром =====
+        d.hpBg.Visible = true d.hpBg.Position = Vector2.new(xLeft, barY) d.hpBg.Size = Vector2.new(boxW, barH) d.hpBg.Color = Color3.fromRGB(0, 0, 0) d.hpBg.Transparency = CONFIG.HPTransparency
+        d.hpFill.Visible = true d.hpFill.Position = Vector2.new(xLeft, barY) d.hpFill.Size = Vector2.new(boxW * hpPct, barH) d.hpFill.Color = Color3.fromRGB(255, 60, 60):Lerp(Color3.fromRGB(60, 255, 60), hpPct) d.hpFill.Transparency = CONFIG.HPTransparency
+    else d.hpBg.Visible = false d.hpFill.Visible = false end
     if CONFIG.HPTextEnabled then
-        d.hpText.Visible = true
-        d.hpText.Position = Vector2.new(xLeft + boxW / 2, barY - 15)
-        d.hpText.Text = string.format("%d / %d",
-            math.floor(hum.Health + 0.5), math.floor(hum.MaxHealth + 0.5))
-        d.hpText.Color = Color3.fromRGB(255, 255, 255)
-        d.hpText.Transparency = CONFIG.HPTransparency
-    else
-        d.hpText.Visible = false
-    end
-
-    -- ===== DISTANCE (метры) — ПОД БОКСОМ =====
-    local myChar = LocalPlayer.Character
-    local myRoot = myChar and (
-        myChar:FindFirstChild("HumanoidRootPart")
-        or myChar:FindFirstChild("UpperTorso")
-        or myChar:FindFirstChild("Torso")
-    )
-
-    local dist = 0
-    if myRoot and rootPart then
-        dist = (rootPart.Position - myRoot.Position).Magnitude
-    end
-
+        d.hpText.Visible = true d.hpText.Position = Vector2.new(xLeft + boxW / 2, barY - 15)
+        d.hpText.Text = string.format("%d / %d", math.floor(hum.Health + 0.5), math.floor(hum.MaxHealth + 0.5)) d.hpText.Color = Color3.fromRGB(255, 255, 255) d.hpText.Transparency = CONFIG.HPTransparency
+    else d.hpText.Visible = false end
+    local myChar = LocalPlayer.Character local myRoot = myChar and (myChar:FindFirstChild("HumanoidRootPart") or myChar:FindFirstChild("UpperTorso") or myChar:FindFirstChild("Torso"))
+    local dist = 0 if myRoot and rootPart then dist = (rootPart.Position - myRoot.Position).Magnitude end
     if CONFIG.DistTextEnabled then
-        d.distText.Visible = true
-        d.distText.Position = Vector2.new(xLeft + boxW / 2, yBot + 4)
-        d.distText.Text = string.format("%d m", math.floor(dist + 0.5))
-        d.distText.Color = Color3.fromRGB(255, 255, 255)
-        d.distText.Transparency = CONFIG.HPTransparency
-    else
-        d.distText.Visible = false
-    end
+        d.distText.Visible = true d.distText.Position = Vector2.new(xLeft + boxW / 2, yBot + 4)
+        d.distText.Text = string.format("%d m", math.floor(dist + 0.5)) d.distText.Color = Color3.fromRGB(255, 255, 255) d.distText.Transparency = CONFIG.HPTransparency
+    else d.distText.Visible = false end
 end
 
--- ============================================================
--- BACK ALERT
--- ============================================================
-local alertGui = Instance.new("ScreenGui")
-alertGui.Name = "ESP_BackAlert"
-alertGui.IgnoreGuiInset = true
-alertGui.ResetOnSpawn = false
-alertGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
-
+local alertGui = Instance.new("ScreenGui") alertGui.Name = "ESP_BackAlert" alertGui.IgnoreGuiInset = true alertGui.ResetOnSpawn = false alertGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
 local alertMarkers = {}
-
 local function getAlertMarker(player)
     if alertMarkers[player] then return alertMarkers[player] end
-    local f = Instance.new("Frame")
-    f.Name = "Alert_" .. player.Name
-    f.Size = UDim2.new(0, CONFIG.BackAlertSize, 0, CONFIG.BackAlertSize)
-    f.AnchorPoint = Vector2.new(0.5, 0.5)
-    f.BackgroundColor3 = CONFIG.BackAlertColor
-    f.BorderSizePixel = 0
-    f.Visible = false
-    f.ZIndex = 10
-    f.Parent = alertGui
-
-    local c = Instance.new("UICorner")
-    c.CornerRadius = UDim.new(1, 0)
-    c.Parent = f
-
-    local s = Instance.new("UIStroke")
-    s.Name = "AlertStroke"
-    s.Color = Color3.fromRGB(255, 255, 255)
-    s.Thickness = CONFIG.BackAlertStroke
-    s.Parent = f
-
-    alertMarkers[player] = f
-    return f
+    local f = Instance.new("Frame") f.Name = "Alert_" .. player.Name f.Size = UDim2.new(0, CONFIG.BackAlertSize, 0, CONFIG.BackAlertSize) f.AnchorPoint = Vector2.new(0.5, 0.5) f.BackgroundColor3 = CONFIG.BackAlertColor f.BorderSizePixel = 0 f.Visible = false f.ZIndex = 10 f.Parent = alertGui
+    local c = Instance.new("UICorner") c.CornerRadius = UDim.new(1, 0) c.Parent = f
+    local s = Instance.new("UIStroke") s.Name = "AlertStroke" s.Color = Color3.fromRGB(255, 255, 255) s.Thickness = CONFIG.BackAlertStroke s.Parent = f
+    alertMarkers[player] = f return f
 end
-
-local function removeAlertMarker(player)
-    if alertMarkers[player] then
-        alertMarkers[player]:Destroy()
-        alertMarkers[player] = nil
-    end
-end
-
+local function removeAlertMarker(player) if alertMarkers[player] then alertMarkers[player]:Destroy() alertMarkers[player] = nil end end
 local function applyAlertStyles()
-    for _, m in pairs(alertMarkers) do
-        m.Size = UDim2.new(0, CONFIG.BackAlertSize, 0, CONFIG.BackAlertSize)
-        local s = m:FindFirstChild("AlertStroke")
-        if s then s.Thickness = CONFIG.BackAlertStroke end
-        m.BackgroundColor3 = CONFIG.BackAlertColor
-    end
+    for p, m in pairs(alertMarkers) do m.Size = UDim2.new(0, CONFIG.BackAlertSize, 0, CONFIG.BackAlertSize) local s = m:FindFirstChild("AlertStroke") if s then s.Thickness = CONFIG.BackAlertStroke end m.BackgroundColor3 = getAlertColor(p) end
 end
-
-local function hideAllAlerts()
-    for _, m in pairs(alertMarkers) do m.Visible = false end
-end
-
+local function hideAllAlerts() for _, m in pairs(alertMarkers) do m.Visible = false end end
 local function updateBackAlerts()
-    if not CONFIG.BackAlertEnabled then
-        for _, m in pairs(alertMarkers) do m.Visible = false end
-        return
-    end
-
-    local vp = Camera.ViewportSize
-    local center = Vector2.new(vp.X / 2, vp.Y / 2)
-    local radiusX = vp.X * CONFIG.BackAlertRadiusX
-    local radiusY = vp.Y * CONFIG.BackAlertRadiusY
-
-    local camCF = Camera.CFrame
-    local camPos = camCF.Position
-    local forward = camCF.LookVector
-    local right = camCF.RightVector
-
+    if not CONFIG.BackAlertEnabled then for _, m in pairs(alertMarkers) do m.Visible = false end return end
+    local vp = Camera.ViewportSize local center = Vector2.new(vp.X / 2, vp.Y / 2) local radiusX = vp.X * CONFIG.BackAlertRadiusX local radiusY = vp.Y * CONFIG.BackAlertRadiusY
+    local camCF = Camera.CFrame local camPos = camCF.Position local forward = camCF.LookVector local right = camCF.RightVector
     for _, player in ipairs(Players:GetPlayers()) do
-        if player == LocalPlayer or not shouldShow(player) then
-            local m = alertMarkers[player]
-            if m then m.Visible = false end
-            continue
-        end
-
-        local model = getPlayerModel(player)
-        local m = getAlertMarker(player)
-
-        if not model then m.Visible = false; continue end
-
-        local head = model:FindFirstChild("Head") or getAnyPart(model)
-        if not head then m.Visible = false; continue end
-
-        local toPlayer = head.Position - camPos
-        if toPlayer.Magnitude < 0.1 then m.Visible = false; continue end
-
-        local dir = toPlayer.Unit
-        local dot = forward:Dot(dir)
-        if dot >= 0 then m.Visible = false; continue end
-
-        local az = math.atan2(dir:Dot(right), dot)
-        local sx = center.X + math.sin(az) * radiusX
-        local sy = center.Y - math.cos(az) * radiusY
-
-        m.Position = UDim2.new(0, sx, 0, sy)
-        m.Visible = true
+        if player == LocalPlayer or not shouldShow(player) then local m = alertMarkers[player] if m then m.Visible = false end continue end
+        local model = getPlayerModel(player) local m = getAlertMarker(player) if not model then m.Visible = false continue end
+        local head = model:FindFirstChild("Head") or getAnyPart(model) if not head then m.Visible = false continue end
+        local toPlayer = head.Position - camPos if toPlayer.Magnitude < 0.1 then m.Visible = false continue end
+        local dir = toPlayer.Unit local dot = forward:Dot(dir) if dot >= 0 then m.Visible = false continue end
+        local az = math.atan2(dir:Dot(right), dot) local sx = center.X + math.sin(az) * radiusX local sy = center.Y - math.cos(az) * radiusY
+        m.Position = UDim2.new(0, sx, 0, sy) m.BackgroundColor3 = getAlertColor(player) m.Visible = true
     end
 end
 
--- ============================================================
--- FOV
--- ============================================================
-local fovGui = Instance.new("ScreenGui")
-fovGui.Name = "ESP_AimFOV"
-fovGui.IgnoreGuiInset = true
-fovGui.ResetOnSpawn = false
-fovGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
-
-local fovCircle = Instance.new("Frame")
-fovCircle.Size = UDim2.new(0, CONFIG.AimFOV * 2, 0, CONFIG.AimFOV * 2)
-fovCircle.AnchorPoint = Vector2.new(0.5, 0.5)
-fovCircle.BackgroundTransparency = 1
-fovCircle.BorderSizePixel = 0
-fovCircle.ZIndex = 5
-fovCircle.Visible = false
-fovCircle.Parent = fovGui
-
-local fovStroke = Instance.new("UIStroke")
-fovStroke.Color = Color3.fromRGB(255, 60, 60)
-fovStroke.Thickness = 1
-fovStroke.Transparency = 0.4
-fovStroke.Parent = fovCircle
-
-local fovCorner = Instance.new("UICorner")
-fovCorner.CornerRadius = UDim.new(1, 0)
-fovCorner.Parent = fovCircle
-
-local function applyFOVStyle()
-    fovCircle.Size = UDim2.new(0, CONFIG.AimFOV * 2, 0, CONFIG.AimFOV * 2)
-end
+local fovGui = Instance.new("ScreenGui") fovGui.Name = "ESP_AimFOV" fovGui.IgnoreGuiInset = true fovGui.ResetOnSpawn = false fovGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+local fovCircle = Instance.new("Frame") fovCircle.Size = UDim2.new(0, CONFIG.AimFOV * 2, 0, CONFIG.AimFOV * 2) fovCircle.AnchorPoint = Vector2.new(0.5, 0.5) fovCircle.BackgroundTransparency = 1 fovCircle.BorderSizePixel = 0 fovCircle.ZIndex = 5 fovCircle.Visible = false fovCircle.Parent = fovGui
+local fovStroke = Instance.new("UIStroke") fovStroke.Color = Color3.fromRGB(255, 60, 60) fovStroke.Thickness = 1 fovStroke.Transparency = 0.4 fovStroke.Parent = fovCircle
+local fovCorner = Instance.new("UICorner") fovCorner.CornerRadius = UDim.new(1, 0) fovCorner.Parent = fovCircle
+local function applyFOVStyle() fovCircle.Size = UDim2.new(0, CONFIG.AimFOV * 2, 0, CONFIG.AimFOV * 2) end
 applyFOVStyle()
-
-local function getAimCenter()
-    if UserInputService.MouseEnabled then
-        return UserInputService:GetMouseLocation()
-    end
-    local vp = Camera.ViewportSize
-    return Vector2.new(vp.X / 2, vp.Y / 2)
-end
-
--- ============================================================
--- TOGGLE
--- ============================================================
+local function getAimCenter() if UserInputService.MouseEnabled then return UserInputService:GetMouseLocation() end local vp = Camera.ViewportSize return Vector2.new(vp.X / 2, vp.Y / 2) end
 local function disableAllESP()
-    for _, p in ipairs(Players:GetPlayers()) do
-        removeHighlightsFor(p)
-        hideESPDrawings(p)
-    end
-    for _, line in pairs(tracers) do
-        pcall(function() line.Visible = false end)
-    end
+    for _, p in ipairs(Players:GetPlayers()) do removeHighlightsFor(p) hideESPDrawings(p) end
+    for _, line in pairs(tracers) do pcall(function() line.Visible = false end) end
     hideAllAlerts()
 end
-
-local function enableAllESP()
-    for _, p in ipairs(Players:GetPlayers()) do
-        addHighlightsFor(p)
-    end
-end
-
--- ============================================================
--- PLAYER SETUP
--- ============================================================
+local function enableAllESP() for _, p in ipairs(Players:GetPlayers()) do addHighlightsFor(p) end end
 local function setupPlayer(player)
     if player == LocalPlayer then return end
-
-    track(player.CharacterAdded:Connect(function()
-        visibility[player] = true
-        task.wait(0.5)
-        if _G.__espKill.dead then return end
-        addHighlightsFor(player)
-    end))
-
-    track(player.CharacterRemoving:Connect(function()
-        removeHighlightsFor(player)
-        hideESPDrawings(player)
-    end))
-
-    track(player:GetPropertyChangedSignal("Team"):Connect(function()
-        if _G.__espKill.dead then return end
-        addHighlightsFor(player)
-    end))
-
-    if player.Character then
-        visibility[player] = true
-        task.spawn(function()
-            task.wait(0.5)
-            if _G.__espKill.dead then return end
-            addHighlightsFor(player)
-        end)
-    end
+    track(player.CharacterAdded:Connect(function() visibility[player] = true task.wait(0.5) if _G.__espKill.dead then return end addHighlightsFor(player) end))
+    track(player.CharacterRemoving:Connect(function() removeHighlightsFor(player) hideESPDrawings(player) end))
+    track(player:GetPropertyChangedSignal("Team"):Connect(function() if _G.__espKill.dead then return end addHighlightsFor(player) end))
+    if player.Character then visibility[player] = true task.spawn(function() task.wait(0.5) if _G.__espKill.dead then return end addHighlightsFor(player) end) end
 end
-
 for _, p in ipairs(Players:GetPlayers()) do setupPlayer(p) end
-track(Players.PlayerAdded:Connect(function(p)
-    visibility[p] = true
-    setupPlayer(p)
-end))
-track(Players.PlayerRemoving:Connect(function(player)
-    removeHighlightsFor(player)
-    removeTracer(player)
-    removeAlertMarker(player)
-    removeESPDrawings(player)
-    visibility[player] = nil
-end))
-
--- ============================================================
--- VISIBILITY LOOP
--- ============================================================
+track(Players.PlayerAdded:Connect(function(p) visibility[p] = true setupPlayer(p) end))
+track(Players.PlayerRemoving:Connect(function(player) removeHighlightsFor(player) removeTracer(player) removeAlertMarker(player) removeESPDrawings(player) visibility[player] = nil end))
 track(RunService.Heartbeat:Connect((function()
     local acc = 0
     return function(dt)
         if _G.__espKill.dead then return end
-        acc = acc + dt
-        if acc < CONFIG.VisibilityCheckRate then return end
-        acc = 0
-
-        if not ESP_ENABLED then return end
-
-        if not VISIBILITY_ENABLED then
-            for _, p in ipairs(Players:GetPlayers()) do visibility[p] = true end
-        else
-            for _, p in ipairs(Players:GetPlayers()) do
-                if p ~= LocalPlayer then visibility[p] = checkVisibility(p) end
-            end
-        end
+        acc = acc + dt if acc < CONFIG.VisibilityCheckRate then return end
+        acc = 0 if not CONFIG.ESPEnabled then return end
+        if not CONFIG.VisibilityEnabled then for _, p in ipairs(Players:GetPlayers()) do visibility[p] = true end
+        else for _, p in ipairs(Players:GetPlayers()) do if p ~= LocalPlayer then visibility[p] = checkVisibility(p) end end end
         for _, p in ipairs(Players:GetPlayers()) do updateHighlightColor(p) end
     end
 end)()))
-
--- ============================================================
--- ESP RENDER
--- ============================================================
 local function renderTracers()
-    if not CONFIG.TracerEnabled or not ESP_ENABLED then
-        for _, line in pairs(tracers) do
-            pcall(function() line.Visible = false end)
-        end
-        return
-    end
-
-    local vp = Camera.ViewportSize
-    local origin = CONFIG.TracerFromBottom
-        and Vector2.new(vp.X / 2, vp.Y)
-        or Vector2.new(vp.X / 2, vp.Y / 2)
-
+    if not CONFIG.TracerEnabled or not CONFIG.ESPEnabled then for _, line in pairs(tracers) do pcall(function() line.Visible = false end) end return end
+    local vp = Camera.ViewportSize local origin = CONFIG.TracerFromBottom and Vector2.new(vp.X / 2, vp.Y) or Vector2.new(vp.X / 2, vp.Y / 2)
     for _, player in ipairs(Players:GetPlayers()) do
-        if player == LocalPlayer or not shouldShow(player) then
-            local line = tracers[player]
-            if line then line.Visible = false end
-            continue
-        end
-
-        local model = getPlayerModel(player)
-        local line = getTracer(player)
-        if not line then continue end
-        if not model then line.Visible = false; continue end
-
-        local head = model:FindFirstChild("Head") or getAnyPart(model)
-        if not head then line.Visible = false; continue end
-
-        local screenPos, onScreen = Camera:WorldToViewportPoint(head.Position)
-        if not onScreen or screenPos.Z <= 0 then
-            line.Visible = false
-            continue
-        end
-
-        line.Color = effectiveVisible(player) and CONFIG.VisibleColor or CONFIG.HiddenColor
-        line.From = origin
-        line.To = Vector2.new(screenPos.X, screenPos.Y)
-        line.Visible = true
+        if player == LocalPlayer or not shouldShow(player) then local line = tracers[player] if line then line.Visible = false end continue end
+        local model = getPlayerModel(player) local line = getTracer(player) if not line then continue end if not model then line.Visible = false continue end
+        local head = model:FindFirstChild("Head") or getAnyPart(model) if not head then line.Visible = false continue end
+        local screenPos, onScreen = Camera:WorldToViewportPoint(head.Position) if not onScreen or screenPos.Z <= 0 then line.Visible = false continue end
+        line.Color = getESPColor(player) line.From = origin line.To = Vector2.new(screenPos.X, screenPos.Y) line.Visible = true
     end
 end
-
 RunService:BindToRenderStep("ESP_Render", Enum.RenderPriority.Camera.Value + 2, function()
     if _G.__espKill.dead then return end
-    if not ESP_ENABLED then
-        for _, line in pairs(tracers) do
-            pcall(function() line.Visible = false end)
-        end
-        hideAllAlerts()
-        for _, p in ipairs(Players:GetPlayers()) do hideESPDrawings(p) end
-        return
-    end
-    renderTracers()
-    updateBackAlerts()
-    for _, p in ipairs(Players:GetPlayers()) do updateESPDrawings(p) end
+    if not CONFIG.ESPEnabled then for _, line in pairs(tracers) do pcall(function() line.Visible = false end) end hideAllAlerts() for _, p in ipairs(Players:GetPlayers()) do hideESPDrawings(p) end return end
+    renderTracers() updateBackAlerts() for _, p in ipairs(Players:GetPlayers()) do updateESPDrawings(p) end
 end)
-
--- ============================================================
--- AIM (только по toggle V / кнопке)
--- ============================================================
 local function getAimTargetPart()
     if not CONFIG.AimEnabled or not AIM_ACTIVE then return nil end
-
-    local center = getAimCenter()
-    local best, bestDist = nil, CONFIG.AimFOV
-
+    local center = getAimCenter() local best, bestDist = nil, CONFIG.AimFOV
     for _, p in ipairs(Players:GetPlayers()) do
         if p == LocalPlayer then continue end
         if CONFIG.Aim_TeamCheck and isSameTeam(p, LocalPlayer) then continue end
-
-        local model = getPlayerModel(p)
-        if not model then continue end
-
-        local hum = getAnyHumanoid(model)
-        if not hum or hum.Health <= 0 then continue end
-
-        local part = model:FindFirstChild(CONFIG.AimTargetPart)
-        if not (part and part:IsA("BasePart")) then
-            part = model:FindFirstChild("Head") or getAnyPart(model)
-        end
+        local model = getPlayerModel(p) if not model then continue end
+        local hum = getAnyHumanoid(model) if not hum or hum.Health <= 0 then continue end
+        local part = model:FindFirstChild(CONFIG.AimTargetPart) if not (part and part:IsA("BasePart")) then part = model:FindFirstChild("Head") or getAnyPart(model) end
         if not part then continue end
-
         if CONFIG.AimVisibleOnly and not effectiveVisible(p) then continue end
-
-        local sp, onScreen = Camera:WorldToViewportPoint(part.Position)
-        if not onScreen or sp.Z <= 0 then continue end
-
-        local dx = sp.X - center.X
-        local dy = sp.Y - center.Y
-        local dist = math.sqrt(dx * dx + dy * dy)
-
-        if dist < bestDist then
-            bestDist = dist
-            best = part
-        end
+        local sp, onScreen = Camera:WorldToViewportPoint(part.Position) if not onScreen or sp.Z <= 0 then continue end
+        local dx = sp.X - center.X local dy = sp.Y - center.Y local dist = math.sqrt(dx * dx + dy * dy)
+        if dist < bestDist then bestDist = dist best = part end
     end
-
     return best
 end
-
 RunService:BindToRenderStep("AIM_Render", Enum.RenderPriority.Camera.Value + 1, function()
     if _G.__espKill.dead then return end
-
-    if CONFIG.AimDrawFOV and CONFIG.AimEnabled and AIM_ACTIVE then
-        local center = getAimCenter()
-        fovCircle.Position = UDim2.new(0, center.X, 0, center.Y)
-        fovCircle.Visible = true
-    else
-        fovCircle.Visible = false
-    end
-
+    if CONFIG.AimDrawFOV and CONFIG.AimEnabled and AIM_ACTIVE then local center = getAimCenter() fovCircle.Position = UDim2.new(0, center.X, 0, center.Y) fovCircle.Visible = true else fovCircle.Visible = false end
     if not CONFIG.AimEnabled or not AIM_ACTIVE then return end
-
-    local target = getAimTargetPart()
-    if not target then return end
-
-    local camPos = Camera.CFrame.Position
-    local targetPos = target.Position
-
-    if CONFIG.AimPrediction > 0 then
-        local vel = target.AssemblyLinearVelocity
-        if vel then targetPos = targetPos + vel * CONFIG.AimPrediction end
-    end
-
-    local dir = (targetPos - camPos).Unit
-    local desired = CFrame.lookAt(camPos, camPos + dir)
-
-    local alpha = 1 - math.clamp(CONFIG.AimSmoothness, 0, 0.99)
-    Camera.CFrame = Camera.CFrame:Lerp(desired, alpha)
+    local target = getAimTargetPart() if not target then return end
+    local camPos = Camera.CFrame.Position local targetPos = target.Position
+    if CONFIG.AimPrediction > 0 then local vel = target.AssemblyLinearVelocity if vel then targetPos = targetPos + vel * CONFIG.AimPrediction end end
+    local dir = (targetPos - camPos).Unit local desired = CFrame.lookAt(camPos, camPos + dir)
+    local alpha = 1 - math.clamp(CONFIG.AimSmoothness, 0, 0.99) Camera.CFrame = Camera.CFrame:Lerp(desired, alpha)
 end)
-
--- ============================================================
--- BACKGROUND RECREATE
--- ============================================================
 track(task.spawn(function()
     while not _G.__espKill.dead do
-        task.wait(1)
-        if _G.__espKill.dead then break end
-        if not ESP_ENABLED then continue end
+        task.wait(1) if _G.__espKill.dead then break end if not CONFIG.ESPEnabled then continue end
         for _, p in ipairs(Players:GetPlayers()) do
             if p ~= LocalPlayer then
                 local model = getPlayerModel(p)
-                if model and getAnyHumanoid(model) then
-                    if CONFIG.UseHighlight and (not highlights[p] or not highlights[p].Parent) then
-                        addHighlightsFor(p)
-                    end
-                end
+                if model and getAnyHumanoid(model) then if CONFIG.UseHighlight and (not highlights[p] or not highlights[p].Parent) then addHighlightsFor(p) end end
             end
         end
     end
 end))
 
--- ============================================================
--- MENU
--- ============================================================
-local ACCENT       = Color3.fromRGB(255, 60, 60)
-local BG_DARK      = Color3.fromRGB(12, 12, 16)
-local BG_PANEL     = Color3.fromRGB(20, 20, 26)
-local BG_SIDEBAR   = Color3.fromRGB(16, 16, 20)
-local BG_ROW       = Color3.fromRGB(26, 26, 32)
 local TEXT_MAIN    = Color3.fromRGB(230, 230, 235)
 local TEXT_DIM     = Color3.fromRGB(150, 150, 160)
-local STROKE_COL   = Color3.fromRGB(45, 45, 55)
 
 local menuGui = Instance.new("ScreenGui")
 menuGui.Name = "ESP_Hub"
@@ -917,27 +605,19 @@ menuGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 menuGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
 
 local WIN_W, WIN_H = 460, 340
+local lastW, lastH = WIN_W, WIN_H
 
 local main = Instance.new("Frame")
 main.Size = UDim2.new(0, WIN_W, 0, WIN_H)
 main.Position = UDim2.new(0.5, -WIN_W/2, 0.5, -WIN_H/2)
-main.BackgroundColor3 = BG_DARK
+main.BackgroundColor3 = CONFIG.UI_BgColor
+main.BackgroundTransparency = CONFIG.UI_BgTrans
 main.BorderSizePixel = 0
 main.Active = true
 main.Parent = menuGui
 
-local uiScale = Instance.new("UIScale")
-uiScale.Scale = CONFIG.UIScale
-uiScale.Parent = main
-
-local mainCorner = Instance.new("UICorner")
-mainCorner.CornerRadius = UDim.new(0, 6)
-mainCorner.Parent = main
-
-local mainStroke = Instance.new("UIStroke")
-mainStroke.Color = STROKE_COL
-mainStroke.Thickness = 1
-mainStroke.Parent = main
+local mainCorner = Instance.new("UICorner"); mainCorner.CornerRadius = UDim.new(0, 6); mainCorner.Parent = main
+local mainStroke = Instance.new("UIStroke"); mainStroke.Name = "MainStroke"; mainStroke.Color = CONFIG.UI_Accent; mainStroke.Thickness = 1; mainStroke.Parent = main
 
 do
     local dragging, dragStart, startPos
@@ -951,561 +631,399 @@ do
     end
     _G.__espBeginDrag = beginDrag
     track(UserInputService.InputChanged:Connect(function(input)
-        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
-           or input.UserInputType == Enum.UserInputType.Touch) then
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
             local delta = input.Position - dragStart
-            main.Position = UDim2.new(
-                startPos.X.Scale, startPos.X.Offset + delta.X,
-                startPos.Y.Scale, startPos.Y.Offset + delta.Y
-            )
+            main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
         end
     end))
 end
 
 local titleBar = Instance.new("Frame")
 titleBar.Size = UDim2.new(1, 0, 0, 30)
-titleBar.BackgroundColor3 = BG_PANEL
+titleBar.BackgroundColor3 = CONFIG.UI_BgColor
+titleBar.BackgroundTransparency = math.min(1, CONFIG.UI_BgTrans + 0.05)
 titleBar.BorderSizePixel = 0
 titleBar.Parent = main
 
-local tbCorner = Instance.new("UICorner")
-tbCorner.CornerRadius = UDim.new(0, 6)
-tbCorner.Parent = titleBar
-
-local tbFix = Instance.new("Frame")
-tbFix.Size = UDim2.new(1, 0, 0, 10)
-tbFix.Position = UDim2.new(0, 0, 1, -10)
-tbFix.BackgroundColor3 = BG_PANEL
-tbFix.BorderSizePixel = 0
-tbFix.Parent = titleBar
-
-local accentBar = Instance.new("Frame")
-accentBar.Size = UDim2.new(0, 3, 0, 16)
-accentBar.Position = UDim2.new(0, 10, 0.5, -8)
-accentBar.BackgroundColor3 = ACCENT
-accentBar.BorderSizePixel = 0
-accentBar.Parent = titleBar
-
-local tbAccentCorner = Instance.new("UICorner")
-tbAccentCorner.CornerRadius = UDim.new(1, 0)
-tbAccentCorner.Parent = accentBar
+local tbCorner = Instance.new("UICorner"); tbCorner.CornerRadius = UDim.new(0, 6); tbCorner.Parent = titleBar
+local tbFix = Instance.new("Frame"); tbFix.Size = UDim2.new(1, 0, 0, 10); tbFix.Position = UDim2.new(0, 0, 1, -10); tbFix.BackgroundColor3 = CONFIG.UI_BgColor; tbFix.BackgroundTransparency = math.min(1, CONFIG.UI_BgTrans + 0.05); tbFix.BorderSizePixel = 0; tbFix.Parent = titleBar
+local accentBar = Instance.new("Frame"); accentBar.Name = "TitleAccent"; accentBar.Size = UDim2.new(0, 3, 0, 16); accentBar.Position = UDim2.new(0, 10, 0.5, -8); accentBar.BackgroundColor3 = CONFIG.UI_Accent; accentBar.BorderSizePixel = 0; accentBar.Parent = titleBar
+local tbAccentCorner = Instance.new("UICorner"); tbAccentCorner.CornerRadius = UDim.new(1, 0); tbAccentCorner.Parent = accentBar
 
 local titleLabel = Instance.new("TextLabel")
-titleLabel.Size = UDim2.new(1, -130, 1, 0)
-titleLabel.Position = UDim2.new(0, 22, 0, 0)
-titleLabel.BackgroundTransparency = 1
-titleLabel.Text = "ESP  HUB   v2.9"
-titleLabel.TextColor3 = TEXT_MAIN
-titleLabel.TextXAlignment = Enum.TextXAlignment.Left
-titleLabel.Font = Enum.Font.GothamBold
-titleLabel.TextSize = 12
-titleLabel.Parent = titleBar
+titleLabel.Size = UDim2.new(0, 150, 1, 0); titleLabel.Position = UDim2.new(0, 22, 0, 0); titleLabel.BackgroundTransparency = 1
+titleLabel.Text = "[SQUIRT MENU]"; titleLabel.TextColor3 = TEXT_MAIN; titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+titleLabel.Font = Enum.Font.GothamBold; titleLabel.TextSize = CONFIG.UI_TextSize; titleLabel.TextTransparency = CONFIG.UI_TextTrans; titleLabel.Parent = titleBar
 
 local hintLabel = Instance.new("TextLabel")
-hintLabel.Size = UDim2.new(0, 110, 1, 0)
-hintLabel.Position = UDim2.new(1, -134, 0, 0)
-hintLabel.BackgroundTransparency = 1
-hintLabel.Text = IS_MOBILE and "[btn]" or "[RS | V=AIM]"
-hintLabel.TextColor3 = TEXT_DIM
-hintLabel.TextXAlignment = Enum.TextXAlignment.Right
-hintLabel.Font = Enum.Font.Gotham
-hintLabel.TextSize = 9
-hintLabel.Parent = titleBar
+hintLabel.Size = UDim2.new(0, 220, 1, 0); hintLabel.Position = UDim2.new(1, -290, 0, 0); hintLabel.BackgroundTransparency = 1
+hintLabel.Text = string.format("[%s=AIM | %s=ESP | %s=Hide]", CONFIG.Keybind_Aim.Name, CONFIG.Keybind_ESP.Name, CONFIG.Keybind_HideMenu.Name)
+hintLabel.TextColor3 = TEXT_DIM; hintLabel.TextXAlignment = Enum.TextXAlignment.Right
+hintLabel.Font = Enum.Font.Gotham; hintLabel.TextSize = CONFIG.UI_TextSize - 3; hintLabel.TextTransparency = CONFIG.UI_TextTrans; hintLabel.Parent = titleBar
+hintLabel.Visible = not IS_MOBILE
+
+local function updateHintLabel()
+    hintLabel.Text = string.format("[%s=AIM | %s=ESP | %s=Hide]", CONFIG.Keybind_Aim.Name, CONFIG.Keybind_ESP.Name, CONFIG.Keybind_HideMenu.Name)
+end
 
 local function mkWinBtn(xOff, text, cb)
     local b = Instance.new("TextButton")
-    b.Size = UDim2.new(0, 20, 0, 20)
-    b.Position = UDim2.new(1, xOff, 0.5, -10)
-    b.BackgroundColor3 = BG_ROW
-    b.Text = text
-    b.TextColor3 = TEXT_MAIN
-    b.Font = Enum.Font.GothamBold
-    b.TextSize = 12
-    b.BorderSizePixel = 0
-    b.AutoButtonColor = false
-    b.Parent = titleBar
-    local c = Instance.new("UICorner")
-    c.CornerRadius = UDim.new(0, 4)
-    c.Parent = b
+    b.Size = UDim2.new(0, 20, 0, 20); b.Position = UDim2.new(1, xOff, 0.5, -10); b.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
+    b.BackgroundTransparency = math.min(1, CONFIG.UI_BgTrans + 0.05)
+    b.Text = text; b.TextColor3 = TEXT_MAIN; b.Font = Enum.Font.GothamBold; b.TextSize = CONFIG.UI_TextSize
+    b.BorderSizePixel = 0; b.AutoButtonColor = false; b.Parent = titleBar
+    b.TextTransparency = CONFIG.UI_TextTrans
+    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 4); c.Parent = b
     b.MouseButton1Click:Connect(function() cb(b) end)
     return b
 end
 
 local sidebar, content
+local resizeHandle
 
-local minBtn = mkWinBtn(-46, "—", function(self)
+local function toggleMinimize(btn)
     if main.Size.Y.Offset > 40 then
-        main.Size = UDim2.new(0, WIN_W, 0, 30)
+        lastW = main.Size.X.Offset; lastH = main.Size.Y.Offset
+        main.Size = UDim2.new(0, lastW, 0, 30)
         if sidebar then sidebar.Visible = false end
         if content then content.Visible = false end
-        self.Text = "+"
+        if resizeHandle then resizeHandle.Visible = false end
+        if btn then btn.Text = "+" end
     else
-        main.Size = UDim2.new(0, WIN_W, 0, WIN_H)
+        main.Size = UDim2.new(0, lastW, 0, lastH)
         if sidebar then sidebar.Visible = true end
         if content then content.Visible = true end
-        self.Text = "—"
+        if resizeHandle then resizeHandle.Visible = true end
+        if btn then btn.Text = "—" end
     end
+end
+
+local minBtn = mkWinBtn(-46, "—", function(self)
+    toggleMinimize(self)
 end)
+minBtn.Visible = IS_MOBILE
 
 local closeBtn = mkWinBtn(-24, "X", function(self)
-    ESP_ENABLED = false
-    CONFIG.TracerEnabled = false
-    CONFIG.BackAlertEnabled = false
-    CONFIG.AimEnabled = false
+    CONFIG.ESPEnabled = false; CONFIG.TracerEnabled = false; CONFIG.BackAlertEnabled = false; CONFIG.AimEnabled = false
     _G.__espKill.dead = true
-
-    for _, h in pairs(highlights) do if h then h:Destroy() end end
-    highlights = {}
-    for _, line in pairs(tracers) do pcall(function() line:Remove() end) end
-    tracers = {}
-    for _, m in pairs(alertMarkers) do if m then m:Destroy() end end
-    alertMarkers = {}
-    for _, d in pairs(espObjects) do
-        for _, obj in pairs(d) do pcall(function() obj:Remove() end) end
-    end
-    espObjects = {}
-
-    for _, c in ipairs(_G.__espKill.connections) do
-        pcall(function() c:Disconnect() end)
-    end
-    _G.__espKill.connections = {}
-
+    for _, h in pairs(highlights) do if h then h:Destroy() end end; highlights = {}
+    for _, line in pairs(tracers) do pcall(function() line:Remove() end) end; tracers = {}
+    for _, m in pairs(alertMarkers) do if m then m:Destroy() end end; alertMarkers = {}
+    for _, d in pairs(espObjects) do for _, obj in pairs(d) do pcall(function() obj:Remove() end) end end; espObjects = {}
+    for _, c in ipairs(_G.__espKill.connections) do pcall(function() c:Disconnect() end) end; _G.__espKill.connections = {}
     pcall(function() RunService:UnbindFromRenderStep("ESP_Render") end)
     pcall(function() RunService:UnbindFromRenderStep("AIM_Render") end)
-
-    pcall(function() menuGui:Destroy() end)
-    pcall(function() alertGui:Destroy() end)
-    pcall(function() fovGui:Destroy() end)
+    pcall(function() menuGui:Destroy() end); pcall(function() alertGui:Destroy() end); pcall(function() fovGui:Destroy() end)
     pcall(function() if _G.__espMenuBtn then _G.__espMenuBtn:Destroy() end end)
     pcall(function() if _G.__espAimBtn then _G.__espAimBtn:Destroy() end end)
-
-    print("[ESP Hub] Скрипт выгружен.")
 end)
 
+resizeHandle = Instance.new("Frame")
+resizeHandle.Name = "ResizeHandle"; resizeHandle.Size = UDim2.new(0, 16, 0, 16); resizeHandle.Position = UDim2.new(1, -16, 1, -16)
+resizeHandle.BackgroundTransparency = 1; resizeHandle.Active = true; resizeHandle.ZIndex = 10; resizeHandle.Parent = main
+
+local line1 = Instance.new("Frame"); line1.Size = UDim2.new(0, 10, 0, 1); line1.Position = UDim2.new(0, 4, 1, -4); line1.BackgroundColor3 = Color3.fromRGB(110, 110, 120); line1.BorderSizePixel = 0; line1.Parent = resizeHandle
+local line2 = Instance.new("Frame"); line2.Size = UDim2.new(0, 1, 0, 10); line2.Position = UDim2.new(1, -4, 0, 4); line2.BackgroundColor3 = Color3.fromRGB(110, 110, 120); line2.BorderSizePixel = 0; line2.Parent = resizeHandle
+local line3 = Instance.new("Frame"); line3.Size = UDim2.new(0, 6, 0, 1); line3.Position = UDim2.new(0, 4, 1, -7); line3.BackgroundColor3 = Color3.fromRGB(80, 80, 90); line3.BorderSizePixel = 0; line3.Parent = resizeHandle
+
+do
+    local resizing = false; local resizeStart, sizeStart
+    resizeHandle.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            resizing = true; resizeStart = input.Position; sizeStart = main.Size
+            input.Changed:Connect(function() if input.UserInputState == Enum.UserInputState.End then resizing = false end end)
+        end
+    end)
+    track(UserInputService.InputChanged:Connect(function(input)
+        if not resizing then return end
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            local delta = input.Position - resizeStart
+            local newW = math.max(240, sizeStart.X.Offset + delta.X); local newH = math.max(120, sizeStart.Y.Offset + delta.Y)
+            main.Size = UDim2.new(0, newW, 0, newH); lastW, lastH = newW, newH
+        end
+    end))
+end
+
 titleBar.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1
-       or input.UserInputType == Enum.UserInputType.Touch then
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
         if _G.__espBeginDrag then _G.__espBeginDrag(input) end
     end
 end)
 
--- AIM button
-local aimBtnGui = Instance.new("ScreenGui")
-aimBtnGui.Name = "ESP_AimBtn"
-aimBtnGui.IgnoreGuiInset = true
-aimBtnGui.ResetOnSpawn = false
-aimBtnGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
-_G.__espAimBtn = aimBtnGui
-
-local aimButton = Instance.new("TextButton")
-aimButton.Size = UDim2.new(0, 60, 0, 60)
-aimButton.Position = UDim2.new(1, -84, 1, -180)
-aimButton.BackgroundColor3 = Color3.fromRGB(30, 30, 40)
-aimButton.BackgroundTransparency = 0.25
-aimButton.Text = "AIM\nOFF"
-aimButton.TextColor3 = Color3.fromRGB(200, 200, 200)
-aimButton.Font = Enum.Font.GothamBold
-aimButton.TextSize = 12
-aimButton.BorderSizePixel = 0
-aimButton.AutoButtonColor = false
-aimButton.Active = true
-aimButton.Parent = aimBtnGui
-
-local abCorner = Instance.new("UICorner")
-abCorner.CornerRadius = UDim.new(1, 0)
-abCorner.Parent = aimButton
-
-local abStroke = Instance.new("UIStroke")
-abStroke.Color = Color3.fromRGB(255, 60, 60)
-abStroke.Thickness = 2
-abStroke.Transparency = 0.5
-abStroke.Parent = aimButton
+local aimButton
+local abStroke
 
 local function updateAimButtonVisual()
+    if not aimButton or not abStroke then return end
     if AIM_ACTIVE then
-        aimButton.BackgroundColor3 = Color3.fromRGB(255, 60, 60)
-        aimButton.BackgroundTransparency = 0.1
-        aimButton.TextColor3 = Color3.fromRGB(255, 255, 255)
-        abStroke.Transparency = 0
-        aimButton.Text = "AIM\nON"
+        aimButton.BackgroundColor3 = CONFIG.UI_Accent; aimButton.BackgroundTransparency = 0.1
+        aimButton.TextColor3 = Color3.fromRGB(255, 255, 255); abStroke.Transparency = 0; aimButton.Text = "AIM\nON"
     else
-        aimButton.BackgroundColor3 = Color3.fromRGB(30, 30, 40)
-        aimButton.BackgroundTransparency = 0.25
-        aimButton.TextColor3 = Color3.fromRGB(200, 200, 200)
-        abStroke.Transparency = 0.5
-        aimButton.Text = "AIM\nOFF"
+        aimButton.BackgroundColor3 = Color3.fromRGB(30, 30, 40); aimButton.BackgroundTransparency = 0.25
+        aimButton.TextColor3 = Color3.fromRGB(200, 200, 200); abStroke.Transparency = 0.5; aimButton.Text = "AIM\nOFF"
     end
 end
 
-do
-    local dragging = false
-    local didMove = false
-    local dragStart, startPos
+if IS_MOBILE then
+    local aimBtnGui = Instance.new("ScreenGui")
+    aimBtnGui.Name = "ESP_AimBtn"; aimBtnGui.IgnoreGuiInset = true; aimBtnGui.ResetOnSpawn = false; aimBtnGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+    _G.__espAimBtn = aimBtnGui
 
-    aimButton.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1
-           or input.UserInputType == Enum.UserInputType.Touch then
-            dragging = true
-            didMove = false
-            dragStart = input.Position
-            startPos = aimButton.Position
+    aimButton = Instance.new("TextButton")
+    aimButton.Size = UDim2.new(0, 60, 0, 60); aimButton.Position = UDim2.new(1, -84, 1, -180); aimButton.BackgroundColor3 = Color3.fromRGB(30, 30, 40)
+    aimButton.BackgroundTransparency = 0.25; aimButton.Text = "AIM\nOFF"; aimButton.TextColor3 = Color3.fromRGB(200, 200, 200)
+    aimButton.Font = Enum.Font.GothamBold; aimButton.TextSize = CONFIG.UI_TextSize; aimButton.BorderSizePixel = 0; aimButton.AutoButtonColor = false; aimButton.Active = true; aimButton.Parent = aimBtnGui
+    aimButton.TextTransparency = CONFIG.UI_TextTrans
+    local abCorner = Instance.new("UICorner"); abCorner.CornerRadius = UDim.new(1, 0); abCorner.Parent = aimButton
+    abStroke = Instance.new("UIStroke"); abStroke.Name = "AimStroke"; abStroke.Color = CONFIG.UI_Accent; abStroke.Thickness = 2; abStroke.Transparency = 0.5; abStroke.Parent = aimButton
+
+    do
+        local dragging = false; local didMove = false; local dragStart, startPos
+        aimButton.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                dragging = true; didMove = false; dragStart = input.Position; startPos = aimButton.Position
+            end
+        end)
+        track(UserInputService.InputChanged:Connect(function(input)
+            if not dragging then return end
+            if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+                local delta = input.Position - dragStart
+                if math.abs(delta.X) + math.abs(delta.Y) > 6 then didMove = true end
+                if didMove then aimButton.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y) end
+            end
+        end))
+        aimButton.InputEnded:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                dragging = false
+                local wasClick = not didMove
+                didMove = false
+                if wasClick then 
+                    AIM_ACTIVE = not AIM_ACTIVE
+                    updateAimButtonVisual() 
+                end
+            end
+        end)
+    end
+    updateAimButtonVisual()
+end
+
+if IS_MOBILE then
+    local mbGui = Instance.new("ScreenGui")
+    mbGui.Name = "ESP_MenuBtn"; mbGui.IgnoreGuiInset = true; mbGui.ResetOnSpawn = false; mbGui.Parent = LocalPlayer:WaitForChild("PlayerGui"); _G.__espMenuBtn = mbGui
+    local mb = Instance.new("TextButton")
+    mb.Size = UDim2.new(0, 44, 0, 44); mb.Position = UDim2.new(0, 16, 0, 60); mb.BackgroundColor3 = CONFIG.UI_BgColor; mb.BackgroundTransparency = 0.25
+    mb.Text = "≡"; mb.TextColor3 = TEXT_MAIN; mb.Font = Enum.Font.GothamBold; mb.TextSize = CONFIG.UI_TextSize + 10; mb.BorderSizePixel = 0; mb.AutoButtonColor = false; mb.Parent = mbGui
+    mb.TextTransparency = CONFIG.UI_TextTrans
+    local mbc = Instance.new("UICorner"); mbc.CornerRadius = UDim.new(1, 0); mbc.Parent = mb
+    local mbs = Instance.new("UIStroke"); mbs.Name = "MobileStroke"; mbs.Color = CONFIG.UI_Accent; mbs.Thickness = 2; mbs.Transparency = 0.3; mbs.Parent = mb
+
+    local mbDragging = false
+    local mbDidMove = false
+    local mbDragStart, mbStartPos
+
+    mb.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            mbDragging = true
+            mbDidMove = false
+            mbDragStart = input.Position
+            mbStartPos = mb.Position
         end
     end)
 
     track(UserInputService.InputChanged:Connect(function(input)
-        if not dragging then return end
-        if input.UserInputType == Enum.UserInputType.MouseMovement
-           or input.UserInputType == Enum.UserInputType.Touch then
-            local delta = input.Position - dragStart
-            if math.abs(delta.X) + math.abs(delta.Y) > 6 then didMove = true end
-            if didMove then
-                aimButton.Position = UDim2.new(
-                    startPos.X.Scale, startPos.X.Offset + delta.X,
-                    startPos.Y.Scale, startPos.Y.Offset + delta.Y
-                )
+        if not mbDragging then return end
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            local delta = input.Position - mbDragStart
+            if math.abs(delta.X) + math.abs(delta.Y) > 6 then mbDidMove = true end
+            if mbDidMove then
+                mb.Position = UDim2.new(mbStartPos.X.Scale, mbStartPos.X.Offset + delta.X, mbStartPos.Y.Scale, mbStartPos.Y.Offset + delta.Y)
             end
         end
     end))
 
-    aimButton.InputEnded:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1
-           or input.UserInputType == Enum.UserInputType.Touch then
-            if not didMove then
-                AIM_ACTIVE = not AIM_ACTIVE
-                updateAimButtonVisual()
+    mb.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            if not mbDidMove then
+                main.Visible = not main.Visible
             end
-            dragging = false
-            didMove = false
+            mbDragging = false
+            mbDidMove = false
         end
-    end)
-end
-
-updateAimButtonVisual()
-
-track(UserInputService.InputBegan:Connect(function(input, gpe)
-    if gpe then return end
-    if _G.__espKill.dead then return end
-    if input.KeyCode == Enum.KeyCode.V then
-        AIM_ACTIVE = not AIM_ACTIVE
-        updateAimButtonVisual()
-    end
-end))
-
-if IS_MOBILE then
-    local mbGui = Instance.new("ScreenGui")
-    mbGui.Name = "ESP_MenuBtn"
-    mbGui.IgnoreGuiInset = true
-    mbGui.ResetOnSpawn = false
-    mbGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
-    _G.__espMenuBtn = mbGui
-
-    local mb = Instance.new("TextButton")
-    mb.Size = UDim2.new(0, 44, 0, 44)
-    mb.Position = UDim2.new(0, 16, 0, 60)
-    mb.BackgroundColor3 = BG_DARK
-    mb.BackgroundTransparency = 0.25
-    mb.Text = "≡"
-    mb.TextColor3 = TEXT_MAIN
-    mb.Font = Enum.Font.GothamBold
-    mb.TextSize = 22
-    mb.BorderSizePixel = 0
-    mb.AutoButtonColor = false
-    mb.Parent = mbGui
-
-    local mbc = Instance.new("UICorner")
-    mbc.CornerRadius = UDim.new(1, 0)
-    mbc.Parent = mb
-
-    local mbs = Instance.new("UIStroke")
-    mbs.Color = ACCENT
-    mbs.Thickness = 2
-    mbs.Transparency = 0.3
-    mbs.Parent = mb
-
-    mb.MouseButton1Click:Connect(function()
-        main.Visible = not main.Visible
     end)
 end
 
 sidebar = Instance.new("Frame")
-sidebar.Size = UDim2.new(0, 110, 1, -30)
-sidebar.Position = UDim2.new(0, 0, 0, 30)
-sidebar.BackgroundColor3 = BG_SIDEBAR
-sidebar.BorderSizePixel = 0
-sidebar.Parent = main
-
-local sidePad = Instance.new("UIPadding")
-sidePad.PaddingTop = UDim.new(0, 8)
-sidePad.PaddingLeft = UDim.new(0, 6)
-sidePad.PaddingRight = UDim.new(0, 6)
-sidePad.Parent = sidebar
-
-local sideLayout = Instance.new("UIListLayout")
-sideLayout.Padding = UDim.new(0, 4)
-sideLayout.SortOrder = Enum.SortOrder.LayoutOrder
-sideLayout.Parent = sidebar
+sidebar.Size = UDim2.new(0, 110, 1, -30); sidebar.Position = UDim2.new(0, 0, 0, 30); sidebar.BackgroundColor3 = CONFIG.UI_BgColor; sidebar.BackgroundTransparency = math.min(1, CONFIG.UI_BgTrans + 0.05); sidebar.BorderSizePixel = 0; sidebar.Parent = main
+local sidePad = Instance.new("UIPadding"); sidePad.PaddingTop = UDim.new(0, 8); sidePad.PaddingLeft = UDim.new(0, 6); sidePad.PaddingRight = UDim.new(0, 6); sidePad.Parent = sidebar
+local sideLayout = Instance.new("UIListLayout"); sideLayout.Padding = UDim.new(0, 4); sideLayout.SortOrder = Enum.SortOrder.LayoutOrder; sideLayout.Parent = sidebar
 
 content = Instance.new("Frame")
-content.Size = UDim2.new(1, -110, 1, -30)
-content.Position = UDim2.new(0, 110, 0, 30)
-content.BackgroundTransparency = 1
-content.Parent = main
-
-local contentPad = Instance.new("UIPadding")
-contentPad.PaddingTop = UDim.new(0, 8)
-contentPad.PaddingBottom = UDim.new(0, 8)
-contentPad.PaddingLeft = UDim.new(0, 8)
-contentPad.PaddingRight = UDim.new(0, 8)
-contentPad.Parent = content
+content.Size = UDim2.new(1, -110, 1, -30); content.Position = UDim2.new(0, 110, 0, 30); content.BackgroundTransparency = 1; content.Parent = main
+local contentPad = Instance.new("UIPadding"); contentPad.PaddingTop = UDim.new(0, 8); contentPad.PaddingBottom = UDim.new(0, 8); contentPad.PaddingLeft = UDim.new(0, 8); contentPad.PaddingRight = UDim.new(0, 8); contentPad.Parent = content
 
 local pages = {}
 local function makePage(name)
     local p = Instance.new("ScrollingFrame")
-    p.Name = name
-    p.Size = UDim2.new(1, 0, 1, 0)
-    p.BackgroundTransparency = 1
-    p.BorderSizePixel = 0
-    p.ScrollBarThickness = 3
-    p.ScrollBarImageColor3 = STROKE_COL
-    p.CanvasSize = UDim2.new(0, 0, 0, 0)
-    p.AutomaticCanvasSize = Enum.AutomaticSize.Y
-    p.Visible = false
-    p.Parent = content
-    local l = Instance.new("UIListLayout")
-    l.Padding = UDim.new(0, 6)
-    l.SortOrder = Enum.SortOrder.LayoutOrder
-    l.Parent = p
+    p.Name = name; p.Size = UDim2.new(1, 0, 1, 0); p.BackgroundTransparency = 1; p.BorderSizePixel = 0
+    p.ScrollBarThickness = 3; p.ScrollBarImageColor3 = Color3.fromRGB(45, 45, 55); p.CanvasSize = UDim2.new(0, 0, 0, 0); p.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    p.Visible = false; p.Parent = content
+    local l = Instance.new("UIListLayout"); l.Padding = UDim.new(0, 6); l.SortOrder = Enum.SortOrder.LayoutOrder; l.Parent = p
     pages[name] = p
     return p
 end
 
-local function addSection(parent, text)
+local function addSection(parent, textKey)
     local lbl = Instance.new("TextLabel")
-    lbl.Size = UDim2.new(1, 0, 0, 18)
-    lbl.BackgroundTransparency = 1
-    lbl.Text = string.upper(text)
-    lbl.TextColor3 = ACCENT
-    lbl.Font = Enum.Font.GothamBold
-    lbl.TextSize = 10
-    lbl.TextXAlignment = Enum.TextXAlignment.Left
-    lbl.Parent = parent
+    lbl.Size = UDim2.new(1, 0, 0, 18); lbl.BackgroundTransparency = 1; lbl.Text = string.upper(getLoc(textKey)); lbl.TextColor3 = CONFIG.UI_Accent
+    lbl.Font = Enum.Font.GothamBold; lbl.TextSize = CONFIG.UI_TextSize - 2; lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.Parent = parent
+    lbl.TextTransparency = CONFIG.UI_TextTrans
+    table.insert(uiRefs.Sections, {obj = lbl, key = textKey})
     return lbl
 end
 
-local function addToggle(parent, name, initial, callback)
+local function addToggle(parent, textKey, initial, callback)
     local row = Instance.new("Frame")
-    row.Size = UDim2.new(1, 0, 0, 30)
-    row.BackgroundColor3 = BG_ROW
-    row.BorderSizePixel = 0
-    row.Parent = parent
-    local rc = Instance.new("UICorner")
-    rc.CornerRadius = UDim.new(0, 5)
-    rc.Parent = row
-
+    row.Name = "Row"
+    row.Size = UDim2.new(1, 0, 0, 30); row.BackgroundColor3 = Color3.fromRGB(26, 26, 32); row.BackgroundTransparency = math.min(1, CONFIG.UI_BgTrans + 0.05); row.BorderSizePixel = 0; row.Parent = parent
+    local rc = Instance.new("UICorner"); rc.CornerRadius = UDim.new(0, 5); rc.Parent = row
     local lbl = Instance.new("TextLabel")
-    lbl.Size = UDim2.new(1, -70, 1, 0)
-    lbl.Position = UDim2.new(0, 12, 0, 0)
-    lbl.BackgroundTransparency = 1
-    lbl.Text = name
-    lbl.TextColor3 = TEXT_MAIN
-    lbl.Font = Enum.Font.Gotham
-    lbl.TextSize = 12
-    lbl.TextXAlignment = Enum.TextXAlignment.Left
-    lbl.Parent = row
-
+    lbl.Size = UDim2.new(1, -70, 1, 0); lbl.Position = UDim2.new(0, 12, 0, 0); lbl.BackgroundTransparency = 1
+    lbl.Text = getLoc(textKey); lbl.TextColor3 = TEXT_MAIN; lbl.Font = Enum.Font.Gotham; lbl.TextSize = CONFIG.UI_TextSize; lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.Parent = row
+    lbl.TextTransparency = CONFIG.UI_TextTrans
+    table.insert(uiRefs.Toggles, {obj = lbl, key = textKey})
     local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(0, 40, 0, 18)
-    btn.Position = UDim2.new(1, -50, 0.5, -9)
-    btn.BackgroundColor3 = initial and ACCENT or Color3.fromRGB(45, 45, 55)
-    btn.BorderSizePixel = 0
-    btn.Text = ""
-    btn.AutoButtonColor = false
-    btn.Parent = row
-
-    local bc = Instance.new("UICorner")
-    bc.CornerRadius = UDim.new(0, 9)
-    bc.Parent = btn
-
+    btn.Name = "ToggleBtn"
+    btn.Size = UDim2.new(0, 44, 0, 22); btn.Position = UDim2.new(1, -54, 0.5, -11); 
+    btn.BackgroundColor3 = initial and TOGGLE_ON_COLOR or TOGGLE_OFF_COLOR
+    btn.BorderSizePixel = 0; btn.Text = ""; btn.AutoButtonColor = false; btn.Parent = row
+    local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(1, 0); bc.Parent = btn
     local knob = Instance.new("Frame")
-    knob.Size = UDim2.new(0, 14, 0, 14)
-    knob.Position = initial and UDim2.new(1, -16, 0.5, -7) or UDim2.new(0, 2, 0.5, -7)
-    knob.BackgroundColor3 = Color3.fromRGB(240, 240, 240)
-    knob.BorderSizePixel = 0
-    knob.Parent = btn
-
-    local kc = Instance.new("UICorner")
-    kc.CornerRadius = UDim.new(1, 0)
-    kc.Parent = knob
-
+    knob.Size = UDim2.new(0, 16, 0, 16)
+    knob.Position = initial and UDim2.new(1, -18, 0.5, -8) or UDim2.new(0, 2, 0.5, -8)
+    knob.BackgroundColor3 = TOGGLE_KNOB_COLOR; knob.BorderSizePixel = 0; knob.Parent = btn
+    local kc = Instance.new("UICorner"); kc.CornerRadius = UDim.new(1, 0); kc.Parent = knob
     local state = initial
-    btn.MouseButton1Click:Connect(function()
-        state = not state
-        btn.BackgroundColor3 = state and ACCENT or Color3.fromRGB(45, 45, 55)
-        knob.Position = state and UDim2.new(1, -16, 0.5, -7) or UDim2.new(0, 2, 0.5, -7)
+    btn:SetAttribute("State", state)
+    
+    local function setState(newState)
+        state = newState
+        btn:SetAttribute("State", state)
+        btn.BackgroundColor3 = state and TOGGLE_ON_COLOR or TOGGLE_OFF_COLOR
+        knob.Position = state and UDim2.new(1, -18, 0.5, -8) or UDim2.new(0, 2, 0.5, -8)
         if callback then callback(state) end
-    end)
+    end
 
-    return row
+    btn.MouseButton1Click:Connect(function()
+        setState(not state)
+        queueSave()
+    end)
+    return row, setState
 end
 
-local function addSlider(parent, name, min, max, initial, isFloat, callback)
+local function addSlider(parent, textKey, min, max, initial, isFloat, callback)
     local row = Instance.new("Frame")
-    row.Size = UDim2.new(1, 0, 0, 38)
-    row.BackgroundColor3 = BG_ROW
-    row.BorderSizePixel = 0
-    row.Parent = parent
-    local rc = Instance.new("UICorner")
-    rc.CornerRadius = UDim.new(0, 5)
-    rc.Parent = row
-
+    row.Name = "Row"
+    row.Size = UDim2.new(1, 0, 0, 38); row.BackgroundColor3 = Color3.fromRGB(26, 26, 32); row.BackgroundTransparency = math.min(1, CONFIG.UI_BgTrans + 0.05); row.BorderSizePixel = 0; row.Parent = parent
+    local rc = Instance.new("UICorner"); rc.CornerRadius = UDim.new(0, 5); rc.Parent = row
     local lbl = Instance.new("TextLabel")
-    lbl.Size = UDim2.new(1, -60, 0, 16)
-    lbl.Position = UDim2.new(0, 12, 0, 3)
-    lbl.BackgroundTransparency = 1
-    lbl.Text = name
-    lbl.TextColor3 = TEXT_MAIN
-    lbl.Font = Enum.Font.Gotham
-    lbl.TextSize = 11
-    lbl.TextXAlignment = Enum.TextXAlignment.Left
-    lbl.Parent = row
-
+    lbl.Size = UDim2.new(1, -60, 0, 16); lbl.Position = UDim2.new(0, 12, 0, 3); lbl.BackgroundTransparency = 1
+    lbl.Text = getLoc(textKey); lbl.TextColor3 = TEXT_MAIN; lbl.Font = Enum.Font.Gotham; lbl.TextSize = CONFIG.UI_TextSize - 1; lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.Parent = row
+    lbl.TextTransparency = CONFIG.UI_TextTrans
+    table.insert(uiRefs.Sliders, {obj = lbl, key = textKey})
     local valLbl = Instance.new("TextLabel")
-    valLbl.Size = UDim2.new(0, 55, 0, 16)
-    valLbl.Position = UDim2.new(1, -67, 0, 3)
-    valLbl.BackgroundTransparency = 1
+    valLbl.Name = "SliderValue"
+    valLbl.Size = UDim2.new(0, 55, 0, 16); valLbl.Position = UDim2.new(1, -67, 0, 3); valLbl.BackgroundTransparency = 1
     valLbl.Text = isFloat and string.format("%.2f", initial) or tostring(initial)
-    valLbl.TextColor3 = ACCENT
-    valLbl.Font = Enum.Font.GothamBold
-    valLbl.TextSize = 11
-    valLbl.TextXAlignment = Enum.TextXAlignment.Right
-    valLbl.Parent = row
-
+    valLbl.TextColor3 = CONFIG.UI_Accent; valLbl.Font = Enum.Font.GothamBold; valLbl.TextSize = CONFIG.UI_TextSize - 1; valLbl.TextXAlignment = Enum.TextXAlignment.Right; valLbl.Parent = row
+    valLbl.TextTransparency = CONFIG.UI_TextTrans
     local st = Instance.new("Frame")
-    st.Size = UDim2.new(1, -24, 0, 5)
-    st.Position = UDim2.new(0, 12, 0, 26)
-    st.BackgroundColor3 = Color3.fromRGB(40, 40, 48)
-    st.BorderSizePixel = 0
-    st.Parent = row
-
-    local tc = Instance.new("UICorner")
-    tc.CornerRadius = UDim.new(1, 0)
-    tc.Parent = st
-
+    st.Size = UDim2.new(1, -24, 0, 5); st.Position = UDim2.new(0, 12, 0, 26); st.BackgroundColor3 = Color3.fromRGB(40, 40, 48); st.BackgroundTransparency = math.min(1, CONFIG.UI_BgTrans + 0.1); st.BorderSizePixel = 0; st.Parent = row
+    local tc = Instance.new("UICorner"); tc.CornerRadius = UDim.new(1, 0); tc.Parent = st
     local fill = Instance.new("Frame")
-    fill.Size = UDim2.new(0, 0, 1, 0)
-    fill.BackgroundColor3 = ACCENT
-    fill.BorderSizePixel = 0
-    fill.Parent = st
-
-    local fc = Instance.new("UICorner")
-    fc.CornerRadius = UDim.new(1, 0)
-    fc.Parent = fill
-
+    fill.Name = "SliderFill"
+    fill.Size = UDim2.new(0, 0, 1, 0); fill.BackgroundColor3 = CONFIG.UI_Accent; fill.BorderSizePixel = 0; fill.Parent = st
+    local fc = Instance.new("UICorner"); fc.CornerRadius = UDim.new(1, 0); fc.Parent = fill
     local knob = Instance.new("Frame")
-    knob.Size = UDim2.new(0, 12, 0, 12)
-    knob.AnchorPoint = Vector2.new(0.5, 0.5)
-    knob.Position = UDim2.new(0, 0, 0.5, 0)
-    knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-    knob.BorderSizePixel = 0
-    knob.ZIndex = 2
-    knob.Parent = st
-
-    local kc = Instance.new("UICorner")
-    kc.CornerRadius = UDim.new(1, 0)
-    kc.Parent = knob
-
-    local value = initial
-    local dragging = false
-
+    knob.Size = UDim2.new(0, 12, 0, 12); knob.AnchorPoint = Vector2.new(0.5, 0.5); knob.Position = UDim2.new(0, 0, 0.5, 0)
+    knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255); knob.BorderSizePixel = 0; knob.ZIndex = 2; knob.Parent = st
+    local kc = Instance.new("UICorner"); kc.CornerRadius = UDim.new(1, 0); kc.Parent = knob
+    local value = initial; local dragging = false
     local function setValue(v)
         value = math.clamp(v, min, max)
         local alpha = (value - min) / (max - min)
-        fill.Size = UDim2.new(alpha, 0, 1, 0)
-        knob.Position = UDim2.new(alpha, 0, 0.5, 0)
+        fill.Size = UDim2.new(alpha, 0, 1, 0); knob.Position = UDim2.new(alpha, 0, 0.5, 0)
         valLbl.Text = isFloat and string.format("%.2f", value) or tostring(math.floor(value + 0.5))
         if callback then callback(value) end
+        queueSave()
     end
     setValue(initial)
-
     local function upd(inp)
-        local absPos = st.AbsolutePosition.X
-        local absSize = st.AbsoluteSize.X
+        local absPos = st.AbsolutePosition.X; local absSize = st.AbsoluteSize.X
         if absSize <= 0 then return end
         local alpha = math.clamp((inp.Position.X - absPos) / absSize, 0, 1)
         setValue(min + (max - min) * alpha)
     end
-
     st.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1
-           or input.UserInputType == Enum.UserInputType.Touch then
-            dragging = true
-            upd(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true; upd(input)
         end
     end)
-
     track(UserInputService.InputChanged:Connect(function(input)
-        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
-           or input.UserInputType == Enum.UserInputType.Touch) then
-            upd(input)
-        end
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then upd(input) end
     end))
-
     track(UserInputService.InputEnded:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1
-           or input.UserInputType == Enum.UserInputType.Touch then
-            dragging = false
-        end
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then dragging = false end
     end))
+    return row, setValue
+end
 
+local function addKeybind(parent, textKey, configKey)
+    local row = Instance.new("Frame")
+    row.Name = "Row"
+    row.Size = UDim2.new(1, 0, 0, 30); row.BackgroundColor3 = Color3.fromRGB(26, 26, 32); row.BackgroundTransparency = math.min(1, CONFIG.UI_BgTrans + 0.05); row.BorderSizePixel = 0; row.Parent = parent
+    local rc = Instance.new("UICorner"); rc.CornerRadius = UDim.new(0, 5); rc.Parent = row
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, -100, 1, 0); lbl.Position = UDim2.new(0, 12, 0, 0); lbl.BackgroundTransparency = 1
+    lbl.Text = getLoc(textKey); lbl.TextColor3 = TEXT_MAIN; lbl.Font = Enum.Font.Gotham; lbl.TextSize = CONFIG.UI_TextSize; lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.Parent = row
+    lbl.TextTransparency = CONFIG.UI_TextTrans
+    table.insert(uiRefs.Sliders, {obj = lbl, key = textKey})
+    
+    local btn = Instance.new("TextButton")
+    btn.Name = "KeybindBtn"
+    btn.Size = UDim2.new(0, 70, 0, 22); btn.Position = UDim2.new(1, -82, 0.5, -11)
+    btn.BackgroundColor3 = Color3.fromRGB(40, 40, 48); btn.BorderSizePixel = 0
+    btn.Text = CONFIG[configKey].Name; btn.TextColor3 = TEXT_MAIN
+    btn.Font = Enum.Font.GothamBold; btn.TextSize = CONFIG.UI_TextSize - 1; btn.Parent = row
+    local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0, 4); bc.Parent = btn
+    
+    uiRefs.KeybindBtns[configKey] = btn
     return row
 end
 
-local function makeTab(name, pageName)
+local function makeTab(textKey, pageName)
     local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(1, 0, 0, 28)
-    btn.BackgroundColor3 = BG_ROW
-    btn.BackgroundTransparency = 1
-    btn.Text = "  " .. name
-    btn.TextColor3 = TEXT_DIM
-    btn.Font = Enum.Font.GothamMedium
-    btn.TextSize = 12
-    btn.TextXAlignment = Enum.TextXAlignment.Left
-    btn.BorderSizePixel = 0
-    btn.AutoButtonColor = false
-    btn.Parent = sidebar
-
-    local c = Instance.new("UICorner")
-    c.CornerRadius = UDim.new(0, 4)
-    c.Parent = btn
-
+    btn.Size = UDim2.new(1, 0, 0, 28); btn.BackgroundColor3 = Color3.fromRGB(26, 26, 32); btn.BackgroundTransparency = 1; btn.Text = "  " .. getLoc(textKey)
+    btn.TextColor3 = TEXT_DIM; btn.Font = Enum.Font.GothamMedium; btn.TextSize = CONFIG.UI_TextSize; btn.TextXAlignment = Enum.TextXAlignment.Left
+    btn.BorderSizePixel = 0; btn.AutoButtonColor = false; btn.Parent = sidebar
+    btn.TextTransparency = CONFIG.UI_TextTrans
+    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 4); c.Parent = btn
     local indicator = Instance.new("Frame")
-    indicator.Size = UDim2.new(0, 2, 0, 14)
-    indicator.Position = UDim2.new(0, 0, 0.5, -7)
-    indicator.BackgroundColor3 = ACCENT
-    indicator.BorderSizePixel = 0
-    indicator.Visible = false
-    indicator.Parent = btn
-
-    local ic = Instance.new("UICorner")
-    ic.CornerRadius = UDim.new(1, 0)
-    ic.Parent = indicator
-
+    indicator.Name = "TabIndicator"
+    indicator.Size = UDim2.new(0, 2, 0, 14); indicator.Position = UDim2.new(0, 0, 0.5, -7); indicator.BackgroundColor3 = CONFIG.UI_Accent
+    indicator.BorderSizePixel = 0; indicator.Visible = false; indicator.Parent = btn
+    local ic = Instance.new("UICorner"); ic.CornerRadius = UDim.new(1, 0); ic.Parent = indicator
+    table.insert(uiRefs.Tabs, {obj = btn, key = textKey})
     btn.MouseButton1Click:Connect(function()
         for _, p in pairs(pages) do p.Visible = false end
         for _, sib in ipairs(sidebar:GetChildren()) do
             if sib:IsA("TextButton") then
-                sib.BackgroundTransparency = 1
-                sib.TextColor3 = TEXT_DIM
-                local ind = sib:FindFirstChildOfClass("Frame")
-                if ind then ind.Visible = false end
+                sib.BackgroundTransparency = 1; sib.TextColor3 = TEXT_DIM
+                local ind = sib:FindFirstChildOfClass("Frame"); if ind then ind.Visible = false end
             end
         end
         if pages[pageName] then pages[pageName].Visible = true end
-        btn.BackgroundTransparency = 0
-        btn.TextColor3 = TEXT_MAIN
-        indicator.Visible = true
+        btn.BackgroundTransparency = 0; btn.TextColor3 = TEXT_MAIN; indicator.Visible = true
     end)
-
     return btn
 end
 
@@ -1514,131 +1032,665 @@ local pageBox     = makePage("BoxHP")
 local pageTracers = makePage("Tracers")
 local pageAlert   = makePage("Alert")
 local pageAim     = makePage("Aim")
-local pageUI      = makePage("UI")
+local pageColors  = makePage("UI_Colors")
+local pageUI      = makePage("UI_Settings")
+local pageLang    = makePage("Language")
 
-addSection(pageVisual, "Highlight")
-addToggle(pageVisual, "ESP Enabled", ESP_ENABLED, function(v)
-    ESP_ENABLED = v
+addSection(pageVisual, "Sec_HL")
+local _, setEspToggle = addToggle(pageVisual, "T_ESP", CONFIG.ESPEnabled, function(v)
+    CONFIG.ESPEnabled = v
     if v then enableAllESP() else disableAllESP() end
 end)
-addToggle(pageVisual, "Visibility Check", VISIBILITY_ENABLED, function(v) VISIBILITY_ENABLED = v end)
-addToggle(pageVisual, "Team Check", CONFIG.ESP_TeamCheck, function(v)
+addToggle(pageVisual, "T_Vis", CONFIG.VisibilityEnabled, function(v) 
+    CONFIG.VisibilityEnabled = v 
+    applyAlertStyles()
+end)
+addToggle(pageVisual, "T_Team", CONFIG.ESP_TeamCheck, function(v)
     CONFIG.ESP_TeamCheck = v
     for _, p in ipairs(Players:GetPlayers()) do addHighlightsFor(p) end
 end)
-addToggle(pageVisual, "Use Highlight", CONFIG.UseHighlight, function(v)
+addToggle(pageVisual, "T_UseHL", CONFIG.UseHighlight, function(v)
     CONFIG.UseHighlight = v
     for _, p in ipairs(Players:GetPlayers()) do addHighlightsFor(p) end
 end)
-addSlider(pageVisual, "Fill Transparency", 0, 1, CONFIG.Transparency, true, function(v)
+addSlider(pageVisual, "S_Fill", 0, 1, CONFIG.Transparency, true, function(v)
     CONFIG.Transparency = v
     applyHighlightStyles()
 end)
 
-addSection(pageBox, "Box (Drawing)")
-addToggle(pageBox, "Box Enabled", CONFIG.BoxEnabled, function(v) CONFIG.BoxEnabled = v end)
-addSlider(pageBox, "Box Thickness", 1, 5, CONFIG.BoxThickness, false, function(v)
-    CONFIG.BoxThickness = math.floor(v + 0.5)
-end)
-addSlider(pageBox, "Box Transparency", 0, 1, CONFIG.BoxTransparency, true, function(v)
-    CONFIG.BoxTransparency = v
-end)
-addSlider(pageBox, "Box Width Ratio", 0.3, 0.9, CONFIG.BoxWidthRatio, true, function(v)
-    CONFIG.BoxWidthRatio = v
-end)
+addSection(pageBox, "Sec_Box")
+addToggle(pageBox, "T_Box", CONFIG.BoxEnabled, function(v) CONFIG.BoxEnabled = v end)
+addSlider(pageBox, "S_BoxThick", 1, 5, CONFIG.BoxThickness, false, function(v) CONFIG.BoxThickness = math.floor(v + 0.5) end)
+addSlider(pageBox, "S_BoxTrans", 0, 1, CONFIG.BoxTransparency, true, function(v) CONFIG.BoxTransparency = v end)
+addSlider(pageBox, "S_BoxWidth", 0.3, 0.9, CONFIG.BoxWidthRatio, true, function(v) CONFIG.BoxWidthRatio = v end)
 
-addSection(pageBox, "HP Bar (над боксом)")
-addToggle(pageBox, "HP Bar Enabled", CONFIG.HPBarEnabled, function(v) CONFIG.HPBarEnabled = v end)
-addToggle(pageBox, "HP Text Enabled", CONFIG.HPTextEnabled, function(v) CONFIG.HPTextEnabled = v end)
-addSlider(pageBox, "HP Transparency", 0, 1, CONFIG.HPTransparency, true, function(v)
-    CONFIG.HPTransparency = v
-end)
-addSlider(pageBox, "HP Bar Height", 2, 10, CONFIG.HPBarHeight, false, function(v)
-    CONFIG.HPBarHeight = math.floor(v + 0.5)
-end)
+addSection(pageBox, "Sec_HP")
+addToggle(pageBox, "T_HPBar", CONFIG.HPBarEnabled, function(v) CONFIG.HPBarEnabled = v end)
+addToggle(pageBox, "T_HPText", CONFIG.HPTextEnabled, function(v) CONFIG.HPTextEnabled = v end)
+addSlider(pageBox, "S_HPTrans", 0, 1, CONFIG.HPTransparency, true, function(v) CONFIG.HPTransparency = v end)
+addSlider(pageBox, "S_HPHeight", 2, 10, CONFIG.HPBarHeight, false, function(v) CONFIG.HPBarHeight = math.floor(v + 0.5) end)
 
-addSection(pageBox, "Distance (под боксом)")
-addToggle(pageBox, "Distance Enabled", CONFIG.DistTextEnabled, function(v) CONFIG.DistTextEnabled = v end)
+addSection(pageBox, "Sec_Dist")
+addToggle(pageBox, "T_Dist", CONFIG.DistTextEnabled, function(v) CONFIG.DistTextEnabled = v end)
 
-addSection(pageTracers, "Tracer Lines")
-addToggle(pageTracers, "Tracers Enabled", CONFIG.TracerEnabled, function(v)
+addSection(pageTracers, "Sec_Tracer")
+addToggle(pageTracers, "T_Tracer", CONFIG.TracerEnabled, function(v)
     CONFIG.TracerEnabled = v
-    if not v then
-        for _, line in pairs(tracers) do pcall(function() line.Visible = false end) end
+    if not v then for _, line in pairs(tracers) do pcall(function() line.Visible = false end) end end
+end)
+addToggle(pageTracers, "T_FromBot", CONFIG.TracerFromBottom, function(v) CONFIG.TracerFromBottom = v end)
+addSlider(pageTracers, "S_TracerThick", 1, 6, CONFIG.TracerThickness, false, function(v)
+    CONFIG.TracerThickness = math.floor(v + 0.5); applyTracerStyles()
+end)
+addSlider(pageTracers, "S_TracerTrans", 0, 1, CONFIG.TracerTransparency, true, function(v)
+    CONFIG.TracerTransparency = v; applyTracerStyles()
+end)
+
+addSection(pageAlert, "Sec_Alert")
+addToggle(pageAlert, "T_Alert", CONFIG.BackAlertEnabled, function(v) CONFIG.BackAlertEnabled = v end)
+addSlider(pageAlert, "S_MarkSize", 6, 40, CONFIG.BackAlertSize, false, function(v) CONFIG.BackAlertSize = math.floor(v + 0.5); applyAlertStyles() end)
+addSlider(pageAlert, "S_Stroke", 0, 5, CONFIG.BackAlertStroke, false, function(v) CONFIG.BackAlertStroke = math.floor(v + 0.5); applyAlertStyles() end)
+addSlider(pageAlert, "S_RadX", 0.05, 0.60, CONFIG.BackAlertRadiusX, true, function(v) CONFIG.BackAlertRadiusX = v end)
+addSlider(pageAlert, "S_RadY", 0.05, 0.60, CONFIG.BackAlertRadiusY, true, function(v) CONFIG.BackAlertRadiusY = v end)
+
+addSection(pageAim, "Sec_Aim")
+addToggle(pageAim, "T_Aim", CONFIG.AimEnabled, function(v) 
+    CONFIG.AimEnabled = v 
+    if aimButton then
+        aimButton.Visible = v
+        if not v then
+            AIM_ACTIVE = false
+            updateAimButtonVisual()
+        end
     end
 end)
-addToggle(pageTracers, "From Bottom", CONFIG.TracerFromBottom, function(v) CONFIG.TracerFromBottom = v end)
-addSlider(pageTracers, "Thickness", 1, 6, CONFIG.TracerThickness, false, function(v)
-    CONFIG.TracerThickness = math.floor(v + 0.5)
-    applyTracerStyles()
-end)
-addSlider(pageTracers, "Transparency", 0, 1, CONFIG.TracerTransparency, true, function(v)
-    CONFIG.TracerTransparency = v
-    applyTracerStyles()
+addToggle(pageAim, "T_Team", CONFIG.Aim_TeamCheck, function(v) CONFIG.Aim_TeamCheck = v end)
+addToggle(pageAim, "T_Visible", CONFIG.AimVisibleOnly, function(v) CONFIG.AimVisibleOnly = v end)
+addToggle(pageAim, "T_DrawFOV", CONFIG.AimDrawFOV, function(v) CONFIG.AimDrawFOV = v end)
+addSlider(pageAim, "S_FOV", 20, 500, CONFIG.AimFOV, false, function(v) CONFIG.AimFOV = math.floor(v + 0.5); applyFOVStyle() end)
+addSlider(pageAim, "S_Smooth", 0, 0.9, CONFIG.AimSmoothness, true, function(v) CONFIG.AimSmoothness = v end)
+addSlider(pageAim, "S_Pred", 0, 0.5, CONFIG.AimPrediction, true, function(v) CONFIG.AimPrediction = v end)
+
+local function rgbToHex(c)
+    local r = math.floor(c.R * 255 + 0.5)
+    local g = math.floor(c.G * 255 + 0.5)
+    local b = math.floor(c.B * 255 + 0.5)
+    return string.format("#%02x%02x%02x", r, g, b)
+end
+
+local function hexToRgb(hex)
+    local cleanHex = string.gsub(hex, "#", "")
+    if #cleanHex == 3 then
+        cleanHex = string.sub(cleanHex,1,1)..string.sub(cleanHex,1,1) .. string.sub(cleanHex,2,2)..string.sub(cleanHex,2,2) .. string.sub(cleanHex,3,3)..string.sub(cleanHex,3,3)
+    end
+    if #cleanHex ~= 6 then return nil end
+    local r = tonumber(string.sub(cleanHex, 1, 2), 16)
+    local g = tonumber(string.sub(cleanHex, 3, 4), 16)
+    local b = tonumber(string.sub(cleanHex, 5, 6), 16)
+    if r and g and b then return Color3.fromRGB(r, g, b) end
+    return nil
+end
+
+local function applyUITheme()
+    main.BackgroundColor3 = CONFIG.UI_BgColor
+    main.BackgroundTransparency = CONFIG.UI_BgTrans
+    
+    titleBar.BackgroundColor3 = CONFIG.UI_BgColor
+    titleBar.BackgroundTransparency = math.min(1, CONFIG.UI_BgTrans + 0.05)
+    tbFix.BackgroundColor3 = CONFIG.UI_BgColor
+    tbFix.BackgroundTransparency = math.min(1, CONFIG.UI_BgTrans + 0.05)
+    
+    sidebar.BackgroundColor3 = CONFIG.UI_BgColor
+    sidebar.BackgroundTransparency = math.min(1, CONFIG.UI_BgTrans + 0.05)
+    
+    accentBar.BackgroundColor3 = CONFIG.UI_Accent
+    mainStroke.Color = CONFIG.UI_Accent
+    
+    if aimButton and abStroke then 
+        abStroke.Color = CONFIG.UI_Accent
+        aimButton.TextSize = CONFIG.UI_TextSize
+        aimButton.TextTransparency = CONFIG.UI_TextTrans
+        updateAimButtonVisual()
+    end
+    
+    if _G.__espMenuBtn then
+        for _, child in ipairs(_G.__espMenuBtn:GetChildren()) do
+            if child:IsA("TextButton") then
+                child.TextTransparency = CONFIG.UI_TextTrans
+                child.TextSize = CONFIG.UI_TextSize + 10
+                local stroke = child:FindFirstChildOfClass("UIStroke")
+                if stroke then stroke.Color = CONFIG.UI_Accent end
+            end
+        end
+    end
+
+    for _, desc in ipairs(main:GetDescendants()) do
+        if desc.Name == "TabIndicator" or desc.Name == "SliderFill" then
+            if desc:IsA("Frame") then desc.BackgroundColor3 = CONFIG.UI_Accent end
+        elseif desc.Name == "SliderValue" then
+            if desc:IsA("TextLabel") then
+                desc.TextColor3 = CONFIG.UI_Accent
+                desc.TextTransparency = CONFIG.UI_TextTrans
+                desc.TextSize = CONFIG.UI_TextSize - 1
+            end
+        elseif desc.Name == "ToggleBtn" then
+            if desc:IsA("TextButton") then
+                if desc:GetAttribute("State") then 
+                    desc.BackgroundColor3 = TOGGLE_ON_COLOR 
+                else 
+                    desc.BackgroundColor3 = TOGGLE_OFF_COLOR 
+                end
+                desc.TextTransparency = CONFIG.UI_TextTrans
+            end
+        elseif desc.Name == "KeybindBtn" then
+            if desc:IsA("TextButton") then
+                desc.TextTransparency = CONFIG.UI_TextTrans
+                desc.TextSize = CONFIG.UI_TextSize - 1
+            end
+        elseif desc.Name == "MainStroke" or desc.Name == "AimStroke" or desc.Name == "MobileStroke" then
+            if desc:IsA("UIStroke") then desc.Color = CONFIG.UI_Accent end
+        elseif desc.Name == "Row" then
+            if desc:IsA("Frame") then
+                desc.BackgroundColor3 = Color3.fromRGB(26, 26, 32)
+                desc.BackgroundTransparency = math.min(1, CONFIG.UI_BgTrans + 0.05)
+            end
+        elseif desc:IsA("TextLabel") then
+            desc.TextTransparency = CONFIG.UI_TextTrans
+            desc.TextSize = CONFIG.UI_TextSize
+        end
+    end
+end
+
+addSection(pageColors, "Sec_Accent")
+local inputContainer = Instance.new("Frame")
+inputContainer.Size = UDim2.new(1, 0, 0, 66)
+inputContainer.BackgroundColor3 = Color3.fromRGB(26, 26, 32)
+inputContainer.BackgroundTransparency = math.min(1, CONFIG.UI_BgTrans + 0.05)
+inputContainer.BorderSizePixel = 0
+inputContainer.Parent = pageColors
+local icCorner = Instance.new("UICorner"); icCorner.CornerRadius = UDim.new(0, 5); icCorner.Parent = inputContainer
+
+local rgbBox = Instance.new("TextBox")
+rgbBox.Size = UDim2.new(1, -60, 0, 24)
+rgbBox.Position = UDim2.new(0, 10, 0, 10)
+rgbBox.BackgroundColor3 = Color3.fromRGB(40, 40, 48)
+rgbBox.BorderSizePixel = 0
+rgbBox.Text = string.format("%d, %d, %d", math.floor(CONFIG.UI_Accent.R*255+0.5), math.floor(CONFIG.UI_Accent.G*255+0.5), math.floor(CONFIG.UI_Accent.B*255+0.5))
+rgbBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+rgbBox.Font = Enum.Font.Gotham
+rgbBox.TextSize = 12
+rgbBox.Parent = inputContainer
+local rgbCorner = Instance.new("UICorner"); rgbCorner.CornerRadius = UDim.new(0, 4); rgbCorner.Parent = rgbBox
+
+local hexBox = Instance.new("TextBox")
+hexBox.Size = UDim2.new(1, -60, 0, 24)
+hexBox.Position = UDim2.new(0, 10, 0, 38)
+hexBox.BackgroundColor3 = Color3.fromRGB(40, 40, 48)
+hexBox.BorderSizePixel = 0
+hexBox.Text = rgbToHex(CONFIG.UI_Accent)
+hexBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+hexBox.Font = Enum.Font.Gotham
+hexBox.TextSize = 12
+hexBox.Parent = inputContainer
+local hexCorner = Instance.new("UICorner"); hexCorner.CornerRadius = UDim.new(0, 4); hexCorner.Parent = hexBox
+
+local pipetteBtn = Instance.new("TextButton")
+pipetteBtn.Size = UDim2.new(0, 40, 0, 52)
+pipetteBtn.Position = UDim2.new(1, -50, 0, 10)
+pipetteBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 48)
+pipetteBtn.BorderSizePixel = 0
+pipetteBtn.Text = "Pick"
+pipetteBtn.TextColor3 = CONFIG.UI_Accent
+pipetteBtn.Font = Enum.Font.GothamBold
+pipetteBtn.TextSize = 11
+pipetteBtn.Parent = inputContainer
+local pipCorner = Instance.new("UICorner"); pipCorner.CornerRadius = UDim.new(0, 4); pipCorner.Parent = pipetteBtn
+
+local pickerSize = 180
+local pickerFrame = Instance.new("Frame")
+pickerFrame.Size = UDim2.new(0, pickerSize, 0, pickerSize)
+pickerFrame.Position = UDim2.new(0.5, -pickerSize/2, 0, 5)
+pickerFrame.BackgroundTransparency = 1
+pickerFrame.ClipsDescendants = true
+pickerFrame.Visible = false
+pickerFrame.Parent = pageColors
+
+local pickerCorner = Instance.new("UICorner")
+pickerCorner.CornerRadius = UDim.new(1, 0)
+pickerCorner.Parent = pickerFrame
+
+local updateBrightnessSlider = nil
+
+local gridRes = 30
+local cellSize = pickerSize / gridRes
+local colorCells = {}
+local maxDist = (gridRes - 1) / 2
+
+for y = 0, gridRes - 1 do
+    for x = 0, gridRes - 1 do
+        local dx = x - maxDist
+        local dy = y - maxDist
+        local dist = math.sqrt(dx*dx + dy*dy)
+
+        if dist <= maxDist + 0.5 then
+            local btn = Instance.new("TextButton")
+            btn.Size = UDim2.new(0, cellSize + 1, 0, cellSize + 1) 
+            btn.Position = UDim2.new(0, x * cellSize - 0.5, 0, y * cellSize - 0.5)
+            btn.Text = ""
+            btn.BorderSizePixel = 0
+            
+            local btnCorner = Instance.new("UICorner")
+            btnCorner.CornerRadius = UDim.new(1, 0)
+            btnCorner.Parent = btn
+
+            local h = (math.atan2(dy, dx) / (2 * math.pi)) % 1
+            local s = math.clamp(dist / maxDist, 0, 1)
+            
+            btn.BackgroundColor3 = Color3.fromHSV(h, s, 1) 
+            btn.Parent = pickerFrame
+            btn.MouseButton1Click:Connect(function()
+                if CONFIG.UI_Value < 0.05 then
+                    CONFIG.UI_Value = 1
+                    if updateBrightnessSlider then updateBrightnessSlider(1) end
+                end
+                CONFIG.UI_Accent = Color3.fromHSV(h, s, CONFIG.UI_Value)
+                rgbBox.Text = string.format("%d, %d, %d", math.floor(CONFIG.UI_Accent.R*255+0.5), math.floor(CONFIG.UI_Accent.G*255+0.5), math.floor(CONFIG.UI_Accent.B*255+0.5))
+                hexBox.Text = rgbToHex(CONFIG.UI_Accent)
+                applyUITheme()
+                queueSave()
+                pickerFrame.Visible = false
+            end)
+            table.insert(colorCells, {btn = btn, h = h, s = s})
+        end
+    end
+end
+
+pipetteBtn.MouseButton1Click:Connect(function()
+    pickerFrame.Visible = not pickerFrame.Visible
 end)
 
-addSection(pageAlert, "Back Alert")
-addToggle(pageAlert, "Alert Enabled", CONFIG.BackAlertEnabled, function(v) CONFIG.BackAlertEnabled = v end)
-addSlider(pageAlert, "Marker Size", 6, 40, CONFIG.BackAlertSize, false, function(v)
-    CONFIG.BackAlertSize = math.floor(v + 0.5)
+rgbBox.FocusLost:Connect(function()
+    local nums = {}
+    for num in string.gmatch(rgbBox.Text, "%d+") do
+        table.insert(nums, tonumber(num))
+    end
+    if #nums >= 3 then
+        local c = Color3.fromRGB(math.clamp(nums[1], 0, 255), math.clamp(nums[2], 0, 255), math.clamp(nums[3], 0, 255))
+        CONFIG.UI_Accent = c
+        local h, s, v = Color3.toHSV(c)
+        CONFIG.UI_Value = v
+        if updateBrightnessSlider then updateBrightnessSlider(v) end
+        hexBox.Text = rgbToHex(c)
+        applyUITheme()
+        queueSave()
+    end
+    rgbBox.Text = string.format("%d, %d, %d", math.floor(CONFIG.UI_Accent.R*255+0.5), math.floor(CONFIG.UI_Accent.G*255+0.5), math.floor(CONFIG.UI_Accent.B*255+0.5))
+end)
+
+hexBox.FocusLost:Connect(function()
+    local c = hexToRgb(hexBox.Text)
+    if c then
+        CONFIG.UI_Accent = c
+        local h, s, v = Color3.toHSV(c)
+        CONFIG.UI_Value = v
+        if updateBrightnessSlider then updateBrightnessSlider(v) end
+        rgbBox.Text = string.format("%d, %d, %d", math.floor(c.R*255+0.5), math.floor(c.G*255+0.5), math.floor(c.B*255+0.5))
+        applyUITheme()
+        queueSave()
+    end
+    hexBox.Text = rgbToHex(CONFIG.UI_Accent)
+end)
+
+local briRow, briSet = addSlider(pageColors, "S_AccBright", 0, 1, CONFIG.UI_Value, true, function(v)
+    CONFIG.UI_Value = v
+    local h, s, _ = Color3.toHSV(CONFIG.UI_Accent)
+    CONFIG.UI_Accent = Color3.fromHSV(h, s, v)
+    rgbBox.Text = string.format("%d, %d, %d", math.floor(CONFIG.UI_Accent.R*255+0.5), math.floor(CONFIG.UI_Accent.G*255+0.5), math.floor(CONFIG.UI_Accent.B*255+0.5))
+    hexBox.Text = rgbToHex(CONFIG.UI_Accent)
+    applyUITheme()
+end)
+updateBrightnessSlider = briSet
+
+addSection(pageColors, "Sec_Bg")
+local bgInputContainer = Instance.new("Frame")
+bgInputContainer.Size = UDim2.new(1, 0, 0, 66)
+bgInputContainer.BackgroundColor3 = Color3.fromRGB(26, 26, 32)
+bgInputContainer.BackgroundTransparency = math.min(1, CONFIG.UI_BgTrans + 0.05)
+bgInputContainer.BorderSizePixel = 0
+bgInputContainer.Parent = pageColors
+local bgIcCorner = Instance.new("UICorner"); bgIcCorner.CornerRadius = UDim.new(0, 5); bgIcCorner.Parent = bgInputContainer
+
+local bgRgbBox = Instance.new("TextBox")
+bgRgbBox.Size = UDim2.new(1, -60, 0, 24)
+bgRgbBox.Position = UDim2.new(0, 10, 0, 10)
+bgRgbBox.BackgroundColor3 = Color3.fromRGB(40, 40, 48)
+bgRgbBox.BorderSizePixel = 0
+bgRgbBox.Text = string.format("%d, %d, %d", math.floor(CONFIG.UI_BgColor.R*255+0.5), math.floor(CONFIG.UI_BgColor.G*255+0.5), math.floor(CONFIG.UI_BgColor.B*255+0.5))
+bgRgbBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+bgRgbBox.Font = Enum.Font.Gotham
+bgRgbBox.TextSize = 12
+bgRgbBox.Parent = bgInputContainer
+local bgRgbCorner = Instance.new("UICorner"); bgRgbCorner.CornerRadius = UDim.new(0, 4); bgRgbCorner.Parent = bgRgbBox
+
+local bgHexBox = Instance.new("TextBox")
+bgHexBox.Size = UDim2.new(1, -60, 0, 24)
+bgHexBox.Position = UDim2.new(0, 10, 0, 38)
+bgHexBox.BackgroundColor3 = Color3.fromRGB(40, 40, 48)
+bgHexBox.BorderSizePixel = 0
+bgHexBox.Text = rgbToHex(CONFIG.UI_BgColor)
+bgHexBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+bgHexBox.Font = Enum.Font.Gotham
+bgHexBox.TextSize = 12
+bgHexBox.Parent = bgInputContainer
+local bgHexCorner = Instance.new("UICorner"); bgHexCorner.CornerRadius = UDim.new(0, 4); bgHexCorner.Parent = bgHexBox
+
+local bgPickBtn = Instance.new("TextButton")
+bgPickBtn.Size = UDim2.new(0, 40, 0, 52)
+bgPickBtn.Position = UDim2.new(1, -50, 0, 10)
+bgPickBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 48)
+bgPickBtn.BorderSizePixel = 0
+bgPickBtn.Text = "Pick"
+bgPickBtn.TextColor3 = CONFIG.UI_Accent
+bgPickBtn.Font = Enum.Font.GothamBold
+bgPickBtn.TextSize = 11
+bgPickBtn.Parent = bgInputContainer
+local bgPickCorner = Instance.new("UICorner"); bgPickCorner.CornerRadius = UDim.new(0, 4); bgPickCorner.Parent = bgPickBtn
+
+local bgPickerFrame = Instance.new("Frame")
+bgPickerFrame.Size = UDim2.new(0, pickerSize, 0, pickerSize)
+bgPickerFrame.Position = UDim2.new(0.5, -pickerSize/2, 0, 5)
+bgPickerFrame.BackgroundTransparency = 1
+bgPickerFrame.ClipsDescendants = true
+bgPickerFrame.Visible = false
+bgPickerFrame.Parent = pageColors
+
+local bgPickerCorner = Instance.new("UICorner")
+bgPickerCorner.CornerRadius = UDim.new(1, 0)
+bgPickerCorner.Parent = bgPickerFrame
+
+local updateBgBrightness = nil
+
+for y = 0, gridRes - 1 do
+    for x = 0, gridRes - 1 do
+        local dx = x - maxDist
+        local dy = y - maxDist
+        local dist = math.sqrt(dx*dx + dy*dy)
+
+        if dist <= maxDist + 0.5 then
+            local btn = Instance.new("TextButton")
+            btn.Size = UDim2.new(0, cellSize + 1, 0, cellSize + 1) 
+            btn.Position = UDim2.new(0, x * cellSize - 0.5, 0, y * cellSize - 0.5)
+            btn.Text = ""
+            btn.BorderSizePixel = 0
+            
+            local btnCorner = Instance.new("UICorner")
+            btnCorner.CornerRadius = UDim.new(1, 0)
+            btnCorner.Parent = btn
+
+            local h = (math.atan2(dy, dx) / (2 * math.pi)) % 1
+            local s = math.clamp(dist / maxDist, 0, 1)
+            
+            btn.BackgroundColor3 = Color3.fromHSV(h, s, 1) 
+            btn.Parent = bgPickerFrame
+            btn.MouseButton1Click:Connect(function()
+                if CONFIG.UI_BgValue < 0.05 then
+                    CONFIG.UI_BgValue = 1
+                    if updateBgBrightness then updateBgBrightness(1) end
+                end
+                CONFIG.UI_BgColor = Color3.fromHSV(h, s, CONFIG.UI_BgValue)
+                bgRgbBox.Text = string.format("%d, %d, %d", math.floor(CONFIG.UI_BgColor.R*255+0.5), math.floor(CONFIG.UI_BgColor.G*255+0.5), math.floor(CONFIG.UI_BgColor.B*255+0.5))
+                bgHexBox.Text = rgbToHex(CONFIG.UI_BgColor)
+                applyUITheme()
+                queueSave()
+                bgPickerFrame.Visible = false
+            end)
+        end
+    end
+end
+
+bgPickBtn.MouseButton1Click:Connect(function()
+    bgPickerFrame.Visible = not bgPickerFrame.Visible
+end)
+
+bgRgbBox.FocusLost:Connect(function()
+    local nums = {}
+    for num in string.gmatch(bgRgbBox.Text, "%d+") do
+        table.insert(nums, tonumber(num))
+    end
+    if #nums >= 3 then
+        local c = Color3.fromRGB(math.clamp(nums[1], 0, 255), math.clamp(nums[2], 0, 255), math.clamp(nums[3], 0, 255))
+        CONFIG.UI_BgColor = c
+        local h, s, v = Color3.toHSV(c)
+        CONFIG.UI_BgValue = v
+        if updateBgBrightness then updateBgBrightness(v) end
+        bgHexBox.Text = rgbToHex(c)
+        applyUITheme()
+        queueSave()
+    end
+    bgRgbBox.Text = string.format("%d, %d, %d", math.floor(CONFIG.UI_BgColor.R*255+0.5), math.floor(CONFIG.UI_BgColor.G*255+0.5), math.floor(CONFIG.UI_BgColor.B*255+0.5))
+end)
+
+bgHexBox.FocusLost:Connect(function()
+    local c = hexToRgb(bgHexBox.Text)
+    if c then
+        CONFIG.UI_BgColor = c
+        local h, s, v = Color3.toHSV(c)
+        CONFIG.UI_BgValue = v
+        if updateBgBrightness then updateBgBrightness(v) end
+        bgRgbBox.Text = string.format("%d, %d, %d", math.floor(c.R*255+0.5), math.floor(c.G*255+0.5), math.floor(c.B*255+0.5))
+        applyUITheme()
+        queueSave()
+    end
+    bgHexBox.Text = rgbToHex(CONFIG.UI_BgColor)
+end)
+
+local bgBriRow, bgBriSet = addSlider(pageColors, "S_BgBright", 0, 1, CONFIG.UI_BgValue, true, function(v)
+    CONFIG.UI_BgValue = v
+    local h, s, _ = Color3.toHSV(CONFIG.UI_BgColor)
+    CONFIG.UI_BgColor = Color3.fromHSV(h, s, v)
+    bgRgbBox.Text = string.format("%d, %d, %d", math.floor(CONFIG.UI_BgColor.R*255+0.5), math.floor(CONFIG.UI_BgColor.G*255+0.5), math.floor(CONFIG.UI_BgColor.B*255+0.5))
+    bgHexBox.Text = rgbToHex(CONFIG.UI_BgColor)
+    applyUITheme()
+end)
+updateBgBrightness = bgBriSet
+
+addSection(pageUI, "Sec_Inter")
+addSlider(pageUI, "S_MenuOp", 0, 1, CONFIG.UI_BgTrans, true, function(v) CONFIG.UI_BgTrans = v; applyUITheme() end)
+addSlider(pageUI, "S_TextOp", 0, 1, CONFIG.UI_TextTrans, true, function(v) CONFIG.UI_TextTrans = v; applyUITheme() end)
+addSlider(pageUI, "S_TextSize", 8, 16, CONFIG.UI_TextSize, false, function(v) CONFIG.UI_TextSize = math.floor(v + 0.5); applyUITheme() end)
+
+addSection(pageUI, "Sec_Settings")
+addToggle(pageUI, "T_TeamColor", CONFIG.TeamColorESP, function(v)
+    CONFIG.TeamColorESP = v
+    applyHighlightStyles()
+    applyTracerStyles()
     applyAlertStyles()
 end)
-addSlider(pageAlert, "Stroke Thickness", 0, 5, CONFIG.BackAlertStroke, false, function(v)
-    CONFIG.BackAlertStroke = math.floor(v + 0.5)
-    applyAlertStyles()
-end)
-addSlider(pageAlert, "Radius X", 0.05, 0.60, CONFIG.BackAlertRadiusX, true, function(v) CONFIG.BackAlertRadiusX = v end)
-addSlider(pageAlert, "Radius Y", 0.05, 0.60, CONFIG.BackAlertRadiusY, true, function(v) CONFIG.BackAlertRadiusY = v end)
-
-addSection(pageAim, "Aimbot (V / кнопка)")
-addToggle(pageAim, "Aim Enabled", CONFIG.AimEnabled, function(v) CONFIG.AimEnabled = v end)
-addToggle(pageAim, "Team Check", CONFIG.Aim_TeamCheck, function(v) CONFIG.Aim_TeamCheck = v end)
-addToggle(pageAim, "Visible Only", CONFIG.AimVisibleOnly, function(v) CONFIG.AimVisibleOnly = v end)
-addToggle(pageAim, "Draw FOV", CONFIG.AimDrawFOV, function(v) CONFIG.AimDrawFOV = v end)
-addSlider(pageAim, "FOV", 20, 500, CONFIG.AimFOV, false, function(v)
-    CONFIG.AimFOV = math.floor(v + 0.5)
-    applyFOVStyle()
-end)
-addSlider(pageAim, "Smoothness", 0, 0.9, CONFIG.AimSmoothness, true, function(v)
-    CONFIG.AimSmoothness = v
-end)
-addSlider(pageAim, "Prediction", 0, 0.5, CONFIG.AimPrediction, true, function(v)
-    CONFIG.AimPrediction = v
-end)
-
-addSection(pageUI, "Interface")
-addSlider(pageUI, "Menu Scale", 0.7, 1.5, CONFIG.UIScale, true, function(v)
-    CONFIG.UIScale = v
-    uiScale.Scale = v
-end)
-addSlider(pageUI, "Visibility Rate", 0.02, 0.20, CONFIG.VisibilityCheckRate, true, function(v)
+addSlider(pageUI, "S_VisRate", 0.02, 0.20, CONFIG.VisibilityCheckRate, true, function(v)
     CONFIG.VisibilityCheckRate = v
 end)
 
-makeTab("Visual",  "Visual")
-makeTab("Box & HP", "BoxHP")
-makeTab("Tracers", "Tracers")
-makeTab("Alert",   "Alert")
-makeTab("Aim",     "Aim")
-makeTab("UI",      "UI")
+addSection(pageUI, "Sec_Keybinds")
+addKeybind(pageUI, "Key_Aim", "Keybind_Aim")
+addKeybind(pageUI, "Key_ESP", "Keybind_ESP")
+addKeybind(pageUI, "Key_Hide", "Keybind_HideMenu")
+
+addSection(pageLang, "Sec_SelectLang")
+
+local function makeLangBtn(langKey, langDisplayName)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, 0, 0, 34)
+    btn.BackgroundColor3 = Color3.fromRGB(26, 26, 32)
+    btn.BackgroundTransparency = math.min(1, CONFIG.UI_BgTrans + 0.05)
+    btn.BorderSizePixel = 0
+    btn.Text = langDisplayName
+    btn.TextColor3 = TEXT_MAIN
+    btn.Font = Enum.Font.Gotham
+    btn.TextSize = CONFIG.UI_TextSize
+    btn.Parent = pageLang
+    
+    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 5); c.Parent = btn
+    
+    uiRefs.LangBtns[langKey] = btn
+    
+    btn.MouseButton1Click:Connect(function()
+        CONFIG.CurrentLanguage = langKey
+        for _, t in ipairs(uiRefs.Tabs) do t.obj.Text = "  " .. getLoc(t.key) end
+        for _, s in ipairs(uiRefs.Sections) do s.obj.Text = string.upper(getLoc(s.key)) end
+        for _, t in ipairs(uiRefs.Toggles) do t.obj.Text = getLoc(t.key) end
+        for _, s in ipairs(uiRefs.Sliders) do s.obj.Text = getLoc(s.key) end
+        
+        for name, b in pairs(uiRefs.LangBtns) do
+            if name == langKey then
+                b.TextColor3 = CONFIG.UI_Accent
+            else
+                b.TextColor3 = TEXT_MAIN
+            end
+        end
+        queueSave()
+    end)
+    return btn
+end
+
+makeLangBtn("English", "English")
+makeLangBtn("Russian", "Русский")
+makeLangBtn("Spanish", "Español")
+makeLangBtn("French", "Français")
+makeLangBtn("German", "Deutsch")
+makeLangBtn("Portuguese", "Português")
+
+if uiRefs.LangBtns[CONFIG.CurrentLanguage] then
+    uiRefs.LangBtns[CONFIG.CurrentLanguage].TextColor3 = CONFIG.UI_Accent
+end
+
+makeTab("Tab_Visual",  "Visual")
+makeTab("Tab_Box", "BoxHP")
+makeTab("Tab_Tracers", "Tracers")
+makeTab("Tab_Alert",   "Alert")
+makeTab("Tab_Aim",     "Aim")
+makeTab("Tab_Colors",  "UI_Colors")
+makeTab("Tab_Settings", "UI_Settings")
+makeTab("Tab_Lang",    "Language")
 
 pages["Visual"].Visible = true
 for _, sib in ipairs(sidebar:GetChildren()) do
     if sib:IsA("TextButton") then
         local ind = sib:FindFirstChildOfClass("Frame")
         if ind then
-            sib.BackgroundTransparency = 0
-            sib.TextColor3 = TEXT_MAIN
-            ind.Visible = true
+            sib.BackgroundTransparency = 0; sib.TextColor3 = TEXT_MAIN; ind.Visible = true
         end
         break
     end
 end
 
-_G.__espKill.keybind = UserInputService.InputBegan:Connect(function(input, gpe)
+applyUITheme()
+
+local activeBinding = nil
+
+track(UserInputService.InputBegan:Connect(function(input, gpe)
     if gpe then return end
     if _G.__espKill.dead then return end
-    if input.KeyCode == Enum.KeyCode.RightShift then
+
+    if activeBinding then
+        if input.UserInputType == Enum.UserInputType.Keyboard then
+            if input.KeyCode == Enum.KeyCode.Escape then
+                local btn = uiRefs.KeybindBtns[activeBinding]
+                if btn then btn.Text = CONFIG[activeBinding].Name; btn.TextColor3 = TEXT_MAIN end
+                activeBinding = nil
+            else
+                CONFIG[activeBinding] = input.KeyCode
+                local btn = uiRefs.KeybindBtns[activeBinding]
+                if btn then btn.Text = input.KeyCode.Name; btn.TextColor3 = TEXT_MAIN end
+                activeBinding = nil
+                updateHintLabel()
+                queueSave()
+            end
+        end
+        return
+    end
+
+    if input.KeyCode == CONFIG.Keybind_HideMenu then
+        main.Visible = not main.Visible
+        if _G.__espMenuBtn then _G.__espMenuBtn.Enabled = main.Visible end
+        if _G.__espAimBtn then _G.__espAimBtn.Enabled = main.Visible end
+    elseif input.KeyCode == CONFIG.Keybind_ESP then
+        if setEspToggle then 
+            setEspToggle(not CONFIG.ESPEnabled) 
+            queueSave()
+        end
+    elseif input.KeyCode == CONFIG.Keybind_Aim then
+        AIM_ACTIVE = not AIM_ACTIVE
+        if aimButton then updateAimButtonVisual() end
+    elseif input.KeyCode == Enum.KeyCode.RightShift then
         main.Visible = not main.Visible
     end
-end)
+end))
+
+for configKey, btn in pairs(uiRefs.KeybindBtns) do
+    btn.MouseButton1Click:Connect(function()
+        activeBinding = configKey
+        btn.Text = "..."
+        btn.TextColor3 = Color3.fromRGB(255, 100, 100)
+    end)
+end
+
+local afkEnabled = false
+local afkLastAction = os.clock()
+local afkNextDelay = math.random(35, 120)
+local afkIdleStart = nil
+
+local function afkRandf(a, b) 
+    return a + math.random() * (b - a) 
+end
+
+local function afkIsMoving()
+    if not LocalPlayer.Character then return false end
+    local hrp = LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+    if not hrp then return false end
+    return hrp.Velocity.Magnitude > 0.1
+end
+
+local function afkHumanAction()
+    local cam = Workspace.CurrentCamera
+    local action = math.random(1, 4)
+    if action == 1 then
+        cam.CFrame *= CFrame.Angles(0, math.rad(afkRandf(-0.2, 0.2)), 0)
+    elseif action == 2 then
+        cam.CFrame *= CFrame.Angles(math.rad(afkRandf(-0.15, 0.15)), 0, 0)
+    elseif action == 3 then
+        local old = cam.FieldOfView
+        cam.FieldOfView = old + afkRandf(-1, 1)
+        task.delay(0.2, function() cam.FieldOfView = old end)
+    elseif action == 4 then
+        task.wait(afkRandf(0.05, 0.2))
+    end
+end
+
+print("απ")
+track(RunService.Heartbeat:Connect(function()
+    if _G.__espKill.dead then return end
+    if not LocalPlayer.Character then return end
+    local hrp = LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+
+    if afkIsMoving() then
+        afkIdleStart = nil
+        afkEnabled = false
+    else
+        if not afkIdleStart then
+            afkIdleStart = os.time()
+        elseif os.time() - afkIdleStart >= 60 then
+            afkEnabled = true
+        end
+    end
+
+    if afkEnabled then
+        if os.clock() - afkLastAction >= afkNextDelay then
+            afkLastAction = os.clock()
+            afkNextDelay = math.random(40, 120)
+            afkHumanAction()
+        end
+    end
+end))
+
+print("stop ∆test∆ ° ∆ °")
